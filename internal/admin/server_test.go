@@ -876,20 +876,132 @@ func TestHostRules(t *testing.T) {
 	if !hostAllowed(out, named) {
 		t.Fatal("null origin was rejected on api logout")
 	}
+	// A certificate warning makes the browser send Origin "null" on every
+	// form, not only sign-in. Saving the callsign is one of those forms.
+	raw, err := os.ReadFile("web/templates.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script, err := os.ReadFile("web/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	actions := map[string]struct{}{}
+	for _, part := range strings.Split(string(raw), `action="`)[1:] {
+		action, _, _ := strings.Cut(part, `"`)
+		if strings.HasPrefix(action, "/") {
+			actions[action] = struct{}{}
+		}
+	}
+	for _, part := range strings.Split(string(script), `fetch("`)[1:] {
+		action, _, _ := strings.Cut(part, `"`)
+		if strings.HasPrefix(action, "/") {
+			actions[action] = struct{}{}
+		}
+	}
+	if len(actions) < 5 {
+		t.Fatalf("panel posts %v", actions)
+	}
+	for action := range actions {
+		form := httptest.NewRequest(http.MethodPost, "https://panel.test:8443"+action, nil)
+		form.Host = "panel.test:8443"
+		form.Header.Set("Origin", "null")
+		if !hostAllowed(form, named) {
+			t.Fatalf("null origin was rejected on %s", action)
+		}
+		form.Header.Set("Origin", "https://evil.example")
+		if hostAllowed(form, named) {
+			t.Fatalf("evil origin was accepted on %s", action)
+		}
+	}
 	off := httptest.NewRequest(http.MethodPost, "https://panel.test:8443/settings", nil)
 	off.Host = "panel.test:8443"
-	off.Header.Set("Origin", "null")
-	if hostAllowed(off, named) {
-		t.Fatal("null origin was accepted off the sign-in form")
-	}
 	off.Header.Del("Origin")
 	if !hostAllowed(off, named) {
 		t.Fatal("empty origin was rejected")
+	}
+	loop := accessHosts("", []string{"0.0.0.0:8443"})
+	localPage := httptest.NewRequest(http.MethodPost, "https://localhost:8443/settings", nil)
+	localPage.Host = "localhost:8443"
+	localPage.Header.Set("Origin", "null")
+	localPage = localPage.WithContext(context.WithValue(localPage.Context(), http.LocalAddrContextKey, fakeAddr("127.0.0.1:8443")))
+	if !hostAllowed(localPage, loop) {
+		t.Fatal("localhost was rejected on a loopback connection")
+	}
+	lan := localPage.Clone(context.WithValue(localPage.Context(), http.LocalAddrContextKey, fakeAddr("10.0.35.106:8443")))
+	lan.Host = "127.0.0.1:8443"
+	lan.Header.Set("Origin", "null")
+	if hostAllowed(lan, loop) {
+		t.Fatal("loopback host was accepted on a LAN connection")
 	}
 	req.Host = "panel.test"
 	req.Header.Del("Origin")
 	if hostAllowed(req, named) {
 		t.Fatal("hostname without its port was accepted")
+	}
+}
+
+func TestSettingsSaveFromUntrustedCertificate(t *testing.T) {
+	running, st, client := startPanel(t)
+	res, err := client.PostForm(running.URL+"/login", url.Values{"password": {"test-password-1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, res)
+	res, err = client.Get(running.URL + "/settings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := csrfFrom(t, readAll(t, res))
+	save := url.Values{
+		"csrf":             {token},
+		"station.callsign": {"N0CALL"},
+		"radio.frequency":  {"145.030"},
+	}
+	req, err := http.NewRequest(http.MethodPost, running.URL+"/settings", strings.NewReader(save.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "null")
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readAll(t, res)
+	if res.StatusCode != http.StatusSeeOther || strings.Contains(body, "host is not allowed") {
+		t.Fatalf("save %d %s", res.StatusCode, body)
+	}
+	got, err := st.Settings(context.Background())
+	if err != nil || got[settings.KeyCallsign] != "N0CALL" || got[settings.KeyRadioFrequency] != "145.03" {
+		t.Fatalf("stored %v %v", got, err)
+	}
+	res, err = client.Get(running.URL + "/settings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token = csrfFrom(t, readAll(t, res))
+	evil := url.Values{
+		"csrf":             {token},
+		"station.callsign": {"W1AW"},
+	}
+	req, err = http.NewRequest(http.MethodPost, running.URL+"/settings", strings.NewReader(evil.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "https://evil.example")
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readAll(t, res)
+	if res.StatusCode != http.StatusForbidden || !strings.Contains(body, "host is not allowed") {
+		t.Fatalf("evil save %d %s", res.StatusCode, body)
+	}
+	got, err = st.Settings(context.Background())
+	if err != nil || got[settings.KeyCallsign] != "N0CALL" {
+		t.Fatalf("evil save stored %v %v", got, err)
 	}
 }
 

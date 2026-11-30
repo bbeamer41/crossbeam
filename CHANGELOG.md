@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.6
+
+- Saving the panel works before the certificate is trusted. The browser sends that save with an empty origin, and Crossbeam accepts it. A form sent from another website is refused. The sign-in cookie and the form token are still required.
+- `localhost`, `127.0.0.1`, and `::1` open the same panel when the connection is on this computer. A connection from another computer has to use the address it connected to.
+
 ## 0.10.5
 
 - The first page in the browser sets the sysop password. Use at least 8 characters and at most 72 bytes. Spaces are kept. A control character is not allowed. Type it in both boxes. `crossbeam sysop password` can still change it later.

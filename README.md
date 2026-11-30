@@ -4,7 +4,7 @@ Crossbeam is a bulletin board for an amateur radio station, by K5LEB. You write 
 
 A Technician license is enough to begin. You can have a working board on this computer before a radio is plugged in.
 
-This is not the Rust library of the same name. The license is GPL-3.0-or-later. See `LICENSE`. Changes are listed in `CHANGELOG.md`. This page describes version 0.10.5.
+This is not the Rust library of the same name. The license is GPL-3.0-or-later. See `LICENSE`. Changes are listed in `CHANGELOG.md`. This page describes version 0.10.6.
 
 ## Start here
 
