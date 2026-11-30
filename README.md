@@ -35,6 +35,16 @@ sudo apt install crossbeam
 
 The fingerprint `gpg` prints is `E6B7A9B54B63A15E37C0979FC4B7FFE1AB0D6034`.
 
+Start the service, then open the panel in a browser on this computer:
+
+```bash
+sudo systemctl enable --now crossbeam
+```
+
+[https://127.0.0.1:8443](https://127.0.0.1:8443)
+
+The certificate is self-signed, so the browser warns once. The first page sets the sysop password. From another computer on the same network, use `https://` and this computer's address, with port 8443.
+
 On a computer that already has the archive:
 
 ```bash
