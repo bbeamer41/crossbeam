@@ -103,7 +103,7 @@ Group membership applies to new logins.
 crossbeam status --socket /run/crossbeam/crossbeam.sock
 ```
 
-Open the `https://` URL in a browser. The certificate is self-signed, so the browser warns until you trust that fingerprint. The first page sets the sysop password. Later visits sign in with that password.
+On this computer, open [https://127.0.0.1:8443](https://127.0.0.1:8443). The certificate is self-signed, so the browser warns until you trust that fingerprint. The first page sets the sysop password. Later visits sign in with that password.
 
 The panel listens on every interface on port 8443. Another computer on the same network opens `https://` and the address of this computer, with that port. The first hour after that sign-in is `docs/start.md`: save the station callsign and write one bulletin.
 

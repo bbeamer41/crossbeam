@@ -28,7 +28,7 @@ The service log prints the panel address and the certificate fingerprint. The sa
 crossbeam status --socket /run/crossbeam/crossbeam.sock
 ```
 
-Open the `https://` address in a browser. The certificate is self-signed, so the browser warns once. Compare the fingerprint it shows with the one in the log, then continue.
+On this computer, open [https://127.0.0.1:8443](https://127.0.0.1:8443). The certificate is self-signed, so the browser warns once. Compare the fingerprint it shows with the one in the log, then continue.
 
 The first page sets the sysop password. Use at least 8 characters and type it in both boxes. Spaces are kept. A control character is not allowed, and the password can be at most 72 bytes. The page lists those rules. There is no default. Anyone who can open the page can set the password, so save it before other people can reach this computer. The next visit signs in with that password.
 
