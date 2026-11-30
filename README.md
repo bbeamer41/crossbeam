@@ -45,6 +45,16 @@ sudo systemctl enable --now crossbeam
 
 The certificate is self-signed, so the browser warns once. The first page sets the sysop password. From another computer on the same network, use `https://` and this computer's address, with port 8443.
 
+When another program is already using port 8443, Crossbeam exits and the panel stays closed. The service tries again every 2 seconds. The log says `listen tcp 0.0.0.0:8443: bind: address already in use`. Stop the service, save a free port, and start it again:
+
+```bash
+sudo systemctl stop crossbeam
+sudo -u crossbeam crossbeam settings set admin.listen 0.0.0.0:8444 --state /var/lib/crossbeam
+sudo systemctl start crossbeam
+```
+
+`0.0.0.0:8444` listens on every IPv4 interface. `[::]:8444` is the same choice for IPv6. On this computer, open [https://127.0.0.1:8444](https://127.0.0.1:8444). The port can be any number from 1 to 65535. When the panel is already open, change Panel address, save, and restart the service. The page stays on the old port until that restart.
+
 On a computer that already has the archive:
 
 ```bash

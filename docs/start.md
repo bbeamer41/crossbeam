@@ -34,6 +34,16 @@ The first page sets the sysop password. Use at least 8 characters and type it in
 
 The panel listens on every interface on port 8443. Open `https://` and the address of this computer, with that port. The log prints one address you can use. Another computer on the same network uses that address.
 
+When another program is already using port 8443, Crossbeam exits and the panel stays closed. The service tries again every 2 seconds. The log says `listen tcp 0.0.0.0:8443: bind: address already in use`. Stop the service, save a free port, and start it again:
+
+```bash
+sudo systemctl stop crossbeam
+sudo -u crossbeam crossbeam settings set admin.listen 0.0.0.0:8444 --state /var/lib/crossbeam
+sudo systemctl start crossbeam
+```
+
+`0.0.0.0:8444` listens on every IPv4 interface. `[::]:8444` is the same choice for IPv6. On this computer, open [https://127.0.0.1:8444](https://127.0.0.1:8444). The port can be any number from 1 to 65535. When the panel is already open, change Panel address, save, and restart the service. The page stays on the old port until that restart.
+
 ## Save your callsign
 
 Open Settings. The first box is your callsign. Type the callsign on your license. Save settings.

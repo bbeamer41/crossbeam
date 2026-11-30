@@ -28,6 +28,16 @@ One line, at most 80 runes. It may be empty.
 
 The address of this web page, written as host:port, such as 192.168.1.20:8443. Leave it empty and Crossbeam listens on every interface on port 8443. A saved address is used the next time Crossbeam starts. This page keeps the address it already opened.
 
+When another program is already using port 8443, Crossbeam exits and the panel stays closed. The service tries again every 2 seconds. The log says `listen tcp 0.0.0.0:8443: bind: address already in use`. Stop the service, save a free port, and start it again:
+
+```bash
+sudo systemctl stop crossbeam
+sudo -u crossbeam crossbeam settings set admin.listen 0.0.0.0:8444 --state /var/lib/crossbeam
+sudo systemctl start crossbeam
+```
+
+`0.0.0.0:8444` listens on every IPv4 interface. `[::]:8444` is the same choice for IPv6. On this computer, open [https://127.0.0.1:8444](https://127.0.0.1:8444). The port can be any number from 1 to 65535. When the panel is already open, change Panel address, save, and restart the service. The page stays on the old port until that restart.
+
 An empty value opens port 8443 on every IPv4 interface and every IPv6 interface. The log prints one address you can open, usually a private address of this computer. The certificate names the addresses this computer had when it started. An address that appears later, such as one from DHCP, can make the browser warn until the service is restarted. `0.0.0.0` and `::` are allowed without `admin.public`.
 
 While `admin.public` is false, a saved address must be a loopback address, a private address, a link-local address, an IPv6 local address, or a wildcard. `localhost` is allowed. A hostname is saved without looking it up, so this works with no network. At start, the name is resolved once. Every address must be loopback, private, link-local, or a wildcard. The panel binds those addresses and does not look the name up again. The certificate includes the hostname and the addresses this computer had at start, so the browser can open either. One port is used for every address. If DNS fails, the panel does not start. An IP address is the reliable choice when the machine must boot with no DNS.
