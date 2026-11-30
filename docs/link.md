@@ -37,7 +37,7 @@ With the systemd layout the terminal socket is `/run/crossbeam/terminal.sock`. T
 The prompt from a Crossbeam node looks like this:
 
 ```text
-[CROSSBEAM-0.10.5-FHM$]
+[CROSSBEAM-0.10.6-FHM$]
 Crossbeam N0CALL
 N0CALL>
 ```

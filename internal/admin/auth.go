@@ -223,19 +223,12 @@ func hostAllowed(r *http.Request, hosts hostSet) bool {
 	}
 	origin := r.Header.Get("Origin")
 	// A browser that has not trusted the self-signed certificate sends
-	// Origin "null" for a form post. The first password, sign-in, and
-	// sign-out are allowed.
-	// The Host check above still has to match. Other requests have to
-	// name this panel. An empty Origin is a client that is not a browser.
-	if origin == "null" {
-		switch r.URL.Path {
-		case "/login", "/api/login", "/logout", "/api/logout", "/setup":
-			return true
-		default:
-			return false
-		}
-	}
-	if origin == "" {
+	// Origin "null" for every form on this panel, including Save.
+	// The Host check above still has to match. A foreign Origin is
+	// rejected. An empty Origin is a client that is not a browser.
+	// The session cookie is SameSite=Strict, and a change also needs
+	// the form token or X-Crossbeam-Request.
+	if origin == "null" || origin == "" {
 		return true
 	}
 	return originMatches(origin, matched)
@@ -250,7 +243,7 @@ func requestHostMatch(r *http.Request, hosts hostSet) (string, bool) {
 		return "", false
 	}
 	addr, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
-	if !ok || !endpointsEqual(r.Host, addr.String()) {
+	if !ok || (!endpointsEqual(r.Host, addr.String()) && !loopbackAlias(r.Host, addr.String())) {
 		return "", false
 	}
 	_, port, err := net.SplitHostPort(addr.String())
@@ -291,6 +284,41 @@ func endpointsEqual(header, local string) bool {
 	if headerPort != localPort {
 		return false
 	}
+	return sameIP(headerHost, localHost)
+}
+
+// loopbackAlias reports whether both ends are names for this computer's
+// loopback interface. Opening https://localhost:8443 and
+// https://127.0.0.1:8443 is the same panel when the connection arrived
+// on loopback. A connection on any other address does not match.
+func loopbackAlias(header, local string) bool {
+	localHost, localPort, err := net.SplitHostPort(local)
+	if err != nil {
+		return false
+	}
+	headerHost, headerPort, err := net.SplitHostPort(header)
+	if err != nil {
+		if localPort != "443" {
+			return false
+		}
+		headerHost = strings.Trim(header, "[]")
+		headerPort = "443"
+	}
+	if headerPort != localPort {
+		return false
+	}
+	return loopbackName(headerHost) && loopbackName(localHost)
+}
+
+func loopbackName(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
+}
+
+func sameIP(headerHost, localHost string) bool {
 	a := net.ParseIP(headerHost)
 	b := net.ParseIP(localHost)
 	if a == nil || b == nil {
