@@ -66,8 +66,10 @@ type Running struct {
 var pageTmpl = template.Must(template.ParseFS(webFS, "web/templates.html"))
 
 // Start listens on TLS and on the Unix socket. The store stays open;
-// the caller closes it after Running stops. Start fails when no sysop
-// password is set, or when the address is public and admin.public is false.
+// the caller closes it after Running stops. The panel can open before
+// a sysop password is saved. Until then its first page is the only one
+// that accepts a password. Start still fails when the address is public
+// and admin.public is false.
 func Start(ctx context.Context, st *store.Store, cfg Config) (*Running, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -90,13 +92,6 @@ func Start(ctx context.Context, st *store.Store, cfg Config) (*Running, error) {
 	if err != nil {
 		return nil, err
 	}
-	has, err := st.HasPassword(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !has {
-		return nil, store.ErrNoPassword
-	}
 	pair, sha, err := EnsureCert(st.Dir(), certHosts(plan)...)
 	if err != nil {
 		return nil, err
@@ -115,13 +110,25 @@ func Start(ctx context.Context, st *store.Store, cfg Config) (*Running, error) {
 			}
 		}
 	}()
+	var listenErr error
 	for _, addr := range plan.Addrs {
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
+			listenErr = err
+			// One address family can be missing. Keep the family that opened.
+			if unspecifiedListen(addr) && len(tlsLns) > 0 {
+				continue
+			}
 			return nil, err
 		}
 		bound = append(bound, ln.Addr().String())
 		tlsLns = append(tlsLns, tls.NewListener(ln, tlsCfg))
+	}
+	if len(tlsLns) == 0 {
+		if listenErr != nil {
+			return nil, listenErr
+		}
+		return nil, errors.New("the panel address did not open")
 	}
 	sock := cfg.SocketPath
 	if sock == "" {
@@ -220,18 +227,60 @@ func concreteIPs() []string {
 	return out
 }
 
+func unspecifiedListen(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsUnspecified()
+}
+
 func panelURL(name string, bound []string) string {
 	if len(bound) == 0 {
 		return ""
 	}
-	if name == "" {
-		return "https://" + bound[0]
-	}
-	_, port, err := net.SplitHostPort(bound[0])
+	host, port, err := net.SplitHostPort(bound[0])
 	if err != nil {
 		return "https://" + bound[0]
 	}
-	return "https://" + net.JoinHostPort(name, port)
+	if name != "" {
+		return "https://" + net.JoinHostPort(name, port)
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		if chosen := preferredPanelHost(); chosen != "" {
+			return "https://" + net.JoinHostPort(chosen, port)
+		}
+	}
+	return "https://" + bound[0]
+}
+
+// preferredPanelHost is an address a browser on this network can open
+// when the panel socket is a wildcard. A private IPv4 address is the
+// usual one. Loopback is the fallback when the network is not up yet.
+func preferredPanelHost() string {
+	var loopback string
+	var other string
+	for _, host := range concreteIPs() {
+		ip := net.ParseIP(host)
+		if ip == nil {
+			continue
+		}
+		if ip.To4() != nil && ip.IsPrivate() {
+			return host
+		}
+		if ip.IsLoopback() && loopback == "" {
+			loopback = host
+			continue
+		}
+		if other == "" && !ip.IsLoopback() {
+			other = host
+		}
+	}
+	if loopback != "" {
+		return loopback
+	}
+	return other
 }
 
 func newServer(handler http.Handler) *http.Server {

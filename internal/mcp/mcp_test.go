@@ -345,7 +345,7 @@ func TestPagesAndStation(t *testing.T) {
 	if station.isError || station.data["callsign"] != "K5LEB" || station.data["version"] != version.String {
 		t.Fatalf("station %#v", station.data)
 	}
-	if station.data["pages"] != true || station.data["link"] != true || station.data["radio"] != false || station.data["telnet"] != false || station.data["fbb"] != false || station.data["mesh"] != true {
+	if station.data["pages"] != true || station.data["link"] != true || station.data["radio"] != true || station.data["telnet"] != true || station.data["fbb"] != true || station.data["mesh"] != true {
 		t.Fatalf("flags %#v", station.data)
 	}
 	if strings.Contains(rawStation, pages) || strings.Contains(rawStation, "192.168.1.21") || strings.Contains(rawStation, "W1AW") || strings.Contains(rawStation, "ttyACM") {

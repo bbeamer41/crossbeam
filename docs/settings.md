@@ -2,7 +2,7 @@
 
 This is the same list as the settings page. Read [start.md](start.md) before you fill it in. Leave a box empty to keep that part off. Faint text in a box is an example, and `N0CALL` means "type the callsign on your license."
 
-The admin panel and the `crossbeam` command change the same settings. A setting that is not in this list is rejected. The password is not a setting. It is stored only as a hash, and it is set with `crossbeam sysop password`.
+The admin panel and the `crossbeam` command change the same settings. A setting that is not in this list is rejected. The password is not a setting. It is stored only as a hash. The first page of the panel sets it. `crossbeam sysop password` can set or change it later.
 
 The state directory is not a setting either. Pass it as `--state`. The database, the session list, and the TLS certificate live in that directory. The directory is mode `0700`. The database and the private key are mode `0600`.
 
@@ -16,7 +16,7 @@ A change to `radio.model`, `radio.device`, `radio.frequency`, or `radio.mode` is
 
 Your amateur callsign. Compose uses it when the author box is empty. The packet link, the radio modem, telnet, and bulletin forwarding use it as the address of this station. When one of those is turned on, it has to be an AX.25 callsign, with an optional SSID such as N0CALL-1. N0CALL in the example is a placeholder. Type the callsign on your license.
 
-One line, at most 64 runes. It may be empty until you set it. When the link, the radio, telnet, and FBB TCP are off, the value is not checked against a callsign pattern. When `link.listen`, `kiss.tnc`, `telnet.listen`, or `fbb.listen` is set, it must be an AX.25 callsign, with an optional SSID such as `N0CALL-1`.
+One line, at most 64 runes. It may stay empty until you type it. Telnet and forwarding stay closed until the value is an AX.25 callsign. A value that is not a callsign is rejected while `link.listen`, `kiss.tnc`, `telnet.listen`, or `fbb.listen` is filled in. An optional SSID looks like `N0CALL-1`.
 
 ## station.name
 
@@ -26,11 +26,11 @@ One line, at most 80 runes. It may be empty.
 
 ## admin.listen
 
-The address of this web page, written as host:port, such as 192.168.1.20:8443. Leave it empty and Crossbeam chooses a private network address on port 8443. A saved address is used the next time Crossbeam starts. This page keeps the address it already opened.
+The address of this web page, written as host:port, such as 192.168.1.20:8443. Leave it empty and Crossbeam listens on every interface on port 8443. A saved address is used the next time Crossbeam starts. This page keeps the address it already opened.
 
-An empty value chooses the first private IPv4 address on a non-loopback interface, on port 8443. If the machine has none, the panel listens on `127.0.0.1:8443`. The automatic choice is never a public address and never `0.0.0.0` or `::`.
+An empty value opens port 8443 on every IPv4 interface and every IPv6 interface. The log prints one address you can open, usually a private address of this computer. The certificate names the addresses this computer had when it started. An address that appears later, such as one from DHCP, can make the browser warn until the service is restarted. `0.0.0.0` and `::` are allowed without `admin.public`.
 
-While `admin.public` is false, a saved address must be a loopback address, a private address, a link-local address, or an IPv6 local address. `localhost` is allowed. A hostname is saved without looking it up, so this works with no network. At start, the name is resolved once. Every address must be loopback, private, or link-local. The panel binds those addresses and does not look the name up again. The certificate includes the hostname and those addresses, so the browser can open either. One port is used for every address. If DNS fails, the panel does not start. An IP address is the reliable choice when the machine must boot with no DNS.
+While `admin.public` is false, a saved address must be a loopback address, a private address, a link-local address, an IPv6 local address, or a wildcard. `localhost` is allowed. A hostname is saved without looking it up, so this works with no network. At start, the name is resolved once. Every address must be loopback, private, link-local, or a wildcard. The panel binds those addresses and does not look the name up again. The certificate includes the hostname and the addresses this computer had at start, so the browser can open either. One port is used for every address. If DNS fails, the panel does not start. An IP address is the reliable choice when the machine must boot with no DNS.
 
 Port 0 is rejected. A zone id, such as `%eth0`, is rejected.
 
@@ -38,7 +38,7 @@ Port 0 is rejected. A zone id, such as `%eth0`, is rejected.
 
 ## admin.public
 
-Allow this page to listen on a public internet address. Leave this off to keep the panel on your own network. The sysop password is still required, and the browser warns until the certificate is trusted.
+Allow a saved panel address to be a public internet address. The default already listens on every interface. The sysop password is still required, and the browser warns until the certificate is trusted.
 
 The only values are `true` and `false`.
 
@@ -66,9 +66,9 @@ A listed station is also a NET/ROM neighbor. Routes learned from those neighbors
 
 ## kiss.tnc
 
-The address of the KISS modem, such as 127.0.0.1:6700 for a modem on this computer. Leave it empty to keep the radio off. Crossbeam sends 1200 baud packet to that modem. The modem turns the text into tones and keys the transmitter. The address is used the next time Crossbeam starts.
+The address of the TCP KISS modem. The default, 127.0.0.1:8001, is the KISS port used with Direwolf on this computer. Clear the box to keep the radio off. Crossbeam sends 1200 baud packet to that modem. The modem turns the text into tones and keys the transmitter. The address is used the next time Crossbeam starts, after the callsign is saved.
 
-An empty value does not open a connection. The value is `host:port`. Port 0 is rejected. A zone id, such as `%eth0`, is rejected. A multicast address is rejected. `0.0.0.0` and `::` are rejected. This value is the address Crossbeam dials. An IP address is stored in canonical form. A hostname is saved without looking it up. At start it must resolve to one address. The radio does not send a connected frame until the FCC lists this station, and the station it is calling, as an active amateur license. The behavior of the port is described in `docs/radio.md`.
+A fresh install uses `127.0.0.1:8001`. An empty saved value does not open a connection. The value is `host:port`. Port 0 is rejected. A zone id, such as `%eth0`, is rejected. A multicast address is rejected. `0.0.0.0` and `::` are rejected. This value is the address Crossbeam dials. An IP address is stored in canonical form. A hostname is saved without looking it up. At start it must resolve to one address. The radio does not send a connected frame until the FCC lists this station, and the station it is calling, as an active amateur license. The behavior of the port is described in `docs/radio.md`.
 
 `--kiss` on `crossbeam serve` uses another address for this start and does not change the saved setting.
 
@@ -98,9 +98,9 @@ The controller does not switch PTT. The modem keys the transmitter.
 
 ## telnet.listen
 
-The address for a keyboard session over telnet, written as host:port, such as 192.168.1.20:8770. Leave it empty to keep telnet off. The session is readable text, with no encryption. The address is used the next time Crossbeam starts.
+The address for a keyboard session over telnet, written as host:port. The default, 0.0.0.0:8010, listens on every IPv4 interface. That is the telnet port used with Direwolf. Clear the box to turn telnet off. The session is readable text, with no encryption. The address is used the next time Crossbeam starts, after the callsign is saved.
 
-An empty value does not open a socket. A saved address may be a public address: this is a packet port, and `admin.public` does not apply to it. `0.0.0.0:8770` listens on every IPv4 interface. The session is described in `docs/peers.md`. A proposal on this session exchanges bulletins only when the caller address is listed in `telnet.peers`.
+An empty value does not open a socket. A fresh install uses `0.0.0.0:8010`. A saved address may be a public address: this is a packet port, and `admin.public` does not apply to it. The session is described in `docs/peers.md`. A proposal on this session exchanges bulletins only when the caller address is listed in `telnet.peers`.
 
 A hostname is saved without looking it up. At start it must resolve to one address. Port 0 is rejected. A zone id, such as `%eth0`, is rejected. A multicast address is rejected.
 
@@ -108,7 +108,7 @@ A hostname is saved without looking it up. At start it must resolve to one addre
 
 ## telnet.peers
 
-Stations this node will call over telnet. Write each one as CALL@host:port, such as W1AW-1@192.168.1.20:8770. Anyone who can open the port can reach the keyboard prompt. Bulletin forwarding on telnet is accepted only from a station in this list. The list is read the next time Crossbeam starts.
+Stations this node will call over telnet. Write each one as CALL@host:port, such as W1AW-1@192.168.1.20:8010. Anyone who can open the port can reach the keyboard prompt. Bulletin forwarding on telnet is accepted only from a station in this list. The list is read the next time Crossbeam starts.
 
 Each callsign is stored in uppercase. SSID 0 is stored without a suffix. At most 32 stations. A hostname is resolved when the node starts, and it must resolve to one address. This list is who this node will call. Answering the telnet prompt does not require the caller to be listed. Bulletin forwarding is accepted only from an address in this list.
 
@@ -116,15 +116,15 @@ Each callsign is stored in uppercase. SSID 0 is stored without a suffix. At most
 
 ## fbb.listen
 
-The address for bulletin forwarding over TCP, written as host:port, such as 192.168.1.20:6300. Leave it empty to keep this forwarding off. The session is the FBB bulletin exchange as readable text, without telnet commands. The address is used the next time Crossbeam starts.
+The address for bulletin forwarding over TCP, written as host:port. The default, 0.0.0.0:8011, listens on every IPv4 interface. That is the forwarding port used beside the Direwolf telnet port. Clear the box to turn forwarding off. The session is the FBB bulletin exchange as readable text, without telnet commands. The address is used the next time Crossbeam starts, after the callsign is saved.
 
-An empty value does not open a socket. The address rules match `telnet.listen`. The bytes are the bulletin exchange in `docs/bulletin.md`, with no telnet commands. 6300 is the port FBB documents for a TCP forward.
+An empty value does not open a socket. A fresh install uses `0.0.0.0:8011`. The address rules match `telnet.listen`. The bytes are the bulletin exchange in `docs/bulletin.md`, with no telnet commands. 8011 is the port used with Direwolf. Another port, including the older FBB port 6300, can be saved instead.
 
 `--fbb` on `crossbeam serve` binds this start to another address and does not change the saved setting. Port 0 is allowed on that flag so a test can ask for a free port.
 
 ## fbb.peers
 
-Stations this node will forward bulletins to over TCP. Write each one as CALL@host:port, such as W1AW-1@192.168.1.20:6300. Crossbeam uses this list when the station is not already in the packet-link list. An incoming forward is accepted only from a station in this list. The list is read the next time Crossbeam starts.
+Stations this node will forward bulletins to over TCP. Write each one as CALL@host:port, such as W1AW-1@192.168.1.20:8011. Crossbeam uses this list when the station is not already in the packet-link list. An incoming forward is accepted only from a station in this list. The list is read the next time Crossbeam starts.
 
 The entry rules match `telnet.peers`. `crossbeam bulletin send` uses this list only when the station is not in `link.peers`. An incoming forward is accepted only from an address in this list. The author stored from an accepted proposal is still the callsign written in the proposal.
 

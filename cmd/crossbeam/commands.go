@@ -93,10 +93,6 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		fmt.Fprintf(stderr, "crossbeam: %s\n", err)
 		return 1
 	}
-	if !has {
-		fmt.Fprintf(stderr, "crossbeam: no sysop password is set. Run: crossbeam sysop password --state %s\n", *state)
-		return 78
-	}
 	tuner := radio.New()
 	defer tuner.Close()
 	running, err := admin.Start(ctx, st, admin.Config{
@@ -105,10 +101,6 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		SocketMode: mode,
 		Radio:      tuner,
 	})
-	if errors.Is(err, store.ErrNoPassword) {
-		fmt.Fprintf(stderr, "crossbeam: no sysop password is set. Run: crossbeam sysop password --state %s\n", *state)
-		return 78
-	}
 	if err != nil {
 		fmt.Fprintf(stderr, "crossbeam: %s\n", err)
 		return 1
@@ -124,6 +116,9 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		defer node.Close()
 	}
 	fmt.Fprintf(stdout, "crossbeam %s\n%s\nunix socket %s\ncertificate sha256 %s\n", version, running.URL, running.SocketPath, running.CertSHA256)
+	if !has {
+		fmt.Fprintln(stdout, "sysop password is not set. Open the panel and set it there.")
+	}
 	if node != nil {
 		if addr := node.LocalAddr(); addr != nil {
 			fmt.Fprintf(stdout, "ax/udp %s\n", addr)
@@ -144,6 +139,9 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		running.Close()
 		fmt.Fprintf(stderr, "crossbeam: %s\n", err)
 		return 1
+	}
+	if node == nil && strings.TrimSpace(current[settings.KeyCallsign]) == "" && packetPortsConfigured(current) {
+		fmt.Fprintln(stdout, "telnet and forwarding wait until the callsign is saved")
 	}
 	if err := tuner.Sync(ctx, current); err != nil {
 		fmt.Fprintf(stderr, "crossbeam: %s\n", err)
@@ -207,6 +205,15 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		return 1
 	}
 	return 0
+}
+
+func packetPortsConfigured(current map[string]string) bool {
+	for _, key := range []string{settings.KeyLinkListen, settings.KeyKiss, settings.KeyTelnetListen, settings.KeyFBBListen} {
+		if strings.TrimSpace(current[key]) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func startLink(ctx context.Context, st *store.Store, assistant *ai.Service, socketPath string, mode os.FileMode, fs *flag.FlagSet, linkFlag, peersFlag, kissFlag, telnetFlag, telnetPeersFlag, fbbFlag, fbbPeersFlag string) (*link.Node, error) {
@@ -280,6 +287,9 @@ func startLink(ctx context.Context, st *store.Store, assistant *ai.Service, sock
 	}
 	call, err := ax25.Parse(current[settings.KeyCallsign])
 	if err != nil {
+		if strings.TrimSpace(current[settings.KeyCallsign]) == "" {
+			return nil, nil
+		}
 		switch {
 		case strings.TrimSpace(linkText) != "":
 			return nil, errors.New("station.callsign must be an AX.25 callsign when the link is on")
@@ -628,7 +638,7 @@ func readPassword(stdin io.Reader, stderr io.Writer) (string, error) {
 		return "", err
 	}
 	if first != second {
-		return "", errors.New("passwords do not match")
+		return "", errors.New(store.PasswordMatchRule())
 	}
 	return first, nil
 }

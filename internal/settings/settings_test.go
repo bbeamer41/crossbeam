@@ -26,12 +26,15 @@ func TestValidateTable(t *testing.T) {
 			name:   "defaults",
 			values: map[string]string{},
 			want: map[string]string{
-				KeyCallsign:   "",
-				KeyName:       "",
-				KeyListen:     "",
-				KeyPublic:     "false",
-				KeyLinkListen: "",
-				KeyLinkPeers:  "",
+				KeyCallsign:     "",
+				KeyName:         "",
+				KeyListen:       "",
+				KeyPublic:       "false",
+				KeyLinkListen:   "",
+				KeyLinkPeers:    "",
+				KeyKiss:         DefaultKiss,
+				KeyTelnetListen: DefaultTelnetListen,
+				KeyFBBListen:    DefaultFBBListen,
 			},
 		},
 		{
@@ -148,6 +151,8 @@ func TestListenClassification(t *testing.T) {
 		"[fd00::1]:8443",
 		"[fe80::1]:8443",
 		"localhost:8443",
+		"0.0.0.0:8443",
+		"[::]:8443",
 	}
 	for _, listen := range ok {
 		if err := ValidateListen(listen, false); err != nil {
@@ -155,8 +160,6 @@ func TestListenClassification(t *testing.T) {
 		}
 	}
 	bad := []string{
-		"0.0.0.0:8443",
-		"[::]:8443",
 		"1.2.3.4:8443",
 		"[::ffff:1.2.3.4]:8443",
 		"8.8.8.8:53",
@@ -192,16 +195,8 @@ func TestResolve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Name != "" || len(plan.Addrs) != 1 {
+	if plan.Name != "" || len(plan.Addrs) != 2 || plan.Addrs[0] != "0.0.0.0:8443" || plan.Addrs[1] != "[::]:8443" {
 		t.Fatalf("auto plan %+v", plan)
-	}
-	host, port, err := net.SplitHostPort(plan.Addrs[0])
-	if err != nil || port != "8443" {
-		t.Fatalf("auto %q", plan.Addrs[0])
-	}
-	ip := net.ParseIP(host)
-	if ip == nil || (!ip.IsLoopback() && !ip.IsPrivate()) {
-		t.Fatalf("auto address %q is not private", plan.Addrs[0])
 	}
 
 	_, err = Resolve("panel.example:8443", false, func(context.Context, string) ([]net.IP, error) {
@@ -298,7 +293,10 @@ func TestLinkSettings(t *testing.T) {
 	if _, err := Validate(map[string]string{KeyLinkListen: "127.0.0.1:10093", KeyCallsign: "not a call"}); err == nil {
 		t.Fatal("bad callsign was accepted")
 	}
-	if _, err := Validate(map[string]string{KeyCallsign: "not a call"}); err != nil {
+	if _, err := Validate(map[string]string{KeyCallsign: "not a call"}); err == nil {
+		t.Fatal("bad callsign was accepted while telnet and forwarding are on")
+	}
+	if _, err := Validate(map[string]string{KeyCallsign: "not a call", KeyKiss: "", KeyTelnetListen: "", KeyFBBListen: ""}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Validate(map[string]string{
@@ -368,6 +366,9 @@ func TestTCPSettings(t *testing.T) {
 	}
 	if got[KeyTelnetPeers] != "W1AW-1@192.168.1.21:8770" || got[KeyFBBPeers] != "W1AW-2@node.example:6300" {
 		t.Fatalf("peers %q %q", got[KeyTelnetPeers], got[KeyFBBPeers])
+	}
+	if got, err := Validate(map[string]string{KeyCallsign: "K5LEB", KeyTelnetListen: "", KeyFBBListen: ""}); err != nil || got[KeyTelnetListen] != "" || got[KeyFBBListen] != "" {
+		t.Fatalf("cleared ports %q %q %v", got[KeyTelnetListen], got[KeyFBBListen], err)
 	}
 	if _, err := Validate(map[string]string{KeyTelnetListen: "0.0.0.0:8770", KeyCallsign: "K5LEB"}); err != nil {
 		t.Fatal(err)

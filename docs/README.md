@@ -1,6 +1,6 @@
 # Guides
 
-Read the first three pages in order. The others are for a station that is already running. Leave every setting you do not recognize empty. An empty setting is off.
+Read the first three pages in order. The others are for a station that is already running. Leave a setting empty to turn that part off. Telnet and forwarding are already filled in. The first pages say when they open.
 
 Examples use `N0CALL` as a placeholder. Type the callsign on your license.
 
@@ -9,7 +9,7 @@ Examples use `N0CALL` as a placeholder. Type the callsign on your license.
 | Hour | Page | You are done when |
 | --- | --- | --- |
 | 1. Install | [install.md](install.md) | The panel is open and you are signed in |
-| 2. The board | [start.md](start.md) | Your callsign is saved and one bulletin is on the board |
+| 2. The board | [start.md](start.md) | Your callsign is saved, one bulletin is on the board, and Prompt answered LIST |
 | 3. The radio | [graywolf.md](graywolf.md) | Graywolf is listening and Crossbeam is dialing it |
 
 The package installs Graywolf with Crossbeam. The radio hour starts Graywolf, gives it a channel, and then points Crossbeam at it.

@@ -89,10 +89,19 @@ type page struct {
 	// Starting is true until the station callsign is saved. The panel
 	// then shows the first steps and still lists every setting.
 	Starting bool
-	// RadioNext is true after the callsign is saved while kiss.tnc is
-	// still empty. The panel then shows the Graywolf steps and still
-	// lists every radio setting.
-	RadioNext bool
+	// RadioNext is true after the callsign is saved until the saved modem
+	// address answers a dial. An empty address counts as not answering.
+	// RadioQuiet is true when an address is saved and the dial failed.
+	// The panel still lists every radio setting.
+	RadioNext  bool
+	RadioQuiet bool
+	// Transcript is the practice prompt. PromptBye is true after BYE.
+	Transcript string
+	PromptBye  bool
+	// Rules is the password criteria on the first-launch page.
+	Rules []string
+	// Callsign replaces the society name in the header after it is saved.
+	Callsign string
 }
 
 func (a *app) handler(local bool) http.Handler {
@@ -130,6 +139,10 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request, local bool) {
 			return
 		}
 		a.static(w, r, "web/app.js", "text/javascript; charset=utf-8")
+	case r.URL.Path == "/setup" && r.Method == http.MethodGet:
+		a.setupPage(w, r, local, "")
+	case r.URL.Path == "/setup" && r.Method == http.MethodPost:
+		a.setup(w, r, local)
 	case r.URL.Path == "/login" && r.Method == http.MethodGet:
 		a.loginPage(w, r, local, "")
 	case r.URL.Path == "/login" && r.Method == http.MethodPost:
@@ -145,6 +158,10 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request, local bool) {
 			http.Redirect(w, r, "/bulletins", http.StatusSeeOther)
 			return
 		}
+		if a.needsPassword(r) {
+			http.Redirect(w, r, "/setup", http.StatusSeeOther)
+			return
+		}
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 	case r.URL.Path == "/settings" && r.Method == http.MethodGet:
 		a.settingsPage(w, r, local, "")
@@ -156,6 +173,10 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request, local bool) {
 		a.composeGet(w, r, local)
 	case r.URL.Path == "/compose" && r.Method == http.MethodPost:
 		a.composePost(w, r, local)
+	case r.URL.Path == "/prompt" && r.Method == http.MethodGet:
+		a.promptPage(w, r, local, "", false, "")
+	case r.URL.Path == "/prompt" && r.Method == http.MethodPost:
+		a.promptPost(w, r, local)
 	case r.URL.Path == "/bulletins" && r.Method == http.MethodGet:
 		a.articlesPage(w, r, local)
 	case r.URL.Path == "/articles" && r.Method == http.MethodGet:
@@ -186,8 +207,9 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request, local bool) {
 }
 
 // webAsset is one file the panel serves without a session.
-// The mark, the favicon, the stylesheet, and the fonts are public.
-// app.js stays behind the session check.
+// The mark, the favicon, the stylesheet, the theme script, and the fonts
+// are public. theme.js has to load on the sign-in pages before the first
+// paint. app.js stays behind the session check.
 type webAsset struct {
 	name  string
 	ctype string
@@ -195,6 +217,7 @@ type webAsset struct {
 
 var publicAssets = map[string]webAsset{
 	"/app.css":                         {name: "web/app.css", ctype: "text/css; charset=utf-8"},
+	"/theme.js":                        {name: "web/theme.js", ctype: "text/javascript; charset=utf-8"},
 	"/mark.svg":                        {name: "web/mark.svg", ctype: "image/svg+xml"},
 	"/favicon.svg":                     {name: "web/favicon.svg", ctype: "image/svg+xml"},
 	"/fonts/source-sans-3-latin.woff2": {name: "web/fonts/source-sans-3-latin.woff2", ctype: "font/woff2"},
@@ -266,6 +289,14 @@ func (a *app) requireChange(w http.ResponseWriter, r *http.Request, local, api b
 }
 
 func (a *app) unauth(w http.ResponseWriter, r *http.Request) {
+	if a.needsPassword(r) {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/app.js") {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Open the panel and set the sysop password."})
+			return
+		}
+		http.Redirect(w, r, "/setup", http.StatusSeeOther)
+		return
+	}
 	if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/app.js") {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Sign in is required."})
 		return
@@ -279,9 +310,21 @@ func (a *app) unauth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// needsPassword reports that the panel is still waiting for its first
+// password. A lookup error is treated as already set, so a database
+// problem does not open the setup form.
+func (a *app) needsPassword(r *http.Request) bool {
+	has, err := a.st.HasPassword(r.Context())
+	return err == nil && !has
+}
+
 func (a *app) loginPage(w http.ResponseWriter, r *http.Request, local bool, msg string) {
 	if _, ok := a.session(r); ok || local {
 		http.Redirect(w, r, "/bulletins", http.StatusSeeOther)
+		return
+	}
+	if a.needsPassword(r) {
+		http.Redirect(w, r, "/setup", http.StatusSeeOther)
 		return
 	}
 	a.render(w, http.StatusOK, page{
@@ -293,9 +336,134 @@ func (a *app) loginPage(w http.ResponseWriter, r *http.Request, local bool, msg 
 	})
 }
 
+func (a *app) setupPage(w http.ResponseWriter, r *http.Request, local bool, msg string) {
+	if local {
+		http.Redirect(w, r, "/bulletins", http.StatusSeeOther)
+		return
+	}
+	if _, ok := a.session(r); ok {
+		http.Redirect(w, r, "/bulletins", http.StatusSeeOther)
+		return
+	}
+	if !a.needsPassword(r) {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	status := http.StatusOK
+	if msg != "" {
+		status = http.StatusBadRequest
+	}
+	a.render(w, status, page{
+		Title:   "Set the sysop password",
+		Station: "Crossbeam",
+		Kind:    "setup",
+		Version: a.version,
+		Error:   msg,
+		Rules:   store.PasswordRules(),
+	})
+}
+
+func (a *app) setup(w http.ResponseWriter, r *http.Request, local bool) {
+	if local {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The local socket does not set the panel password."})
+		return
+	}
+	if _, ok := a.session(r); ok || !a.needsPassword(r) {
+		a.render(w, http.StatusConflict, page{
+			Title: "Sign in", Station: "Crossbeam", Kind: "login", Version: a.version,
+			Error: "A password is already set. Sign in.",
+		})
+		return
+	}
+	ip := remoteIP(r)
+	if !a.lim.start(ip) {
+		a.render(w, http.StatusTooManyRequests, page{
+			Title: "Set the sysop password", Station: "Crossbeam", Kind: "setup", Version: a.version,
+			Error: "Too many attempts. Wait a minute and try again.",
+			Rules: store.PasswordRules(),
+		})
+		return
+	}
+	checked := false
+	defer func() {
+		if !checked {
+			a.lim.cancel(ip)
+		}
+	}()
+	if err := r.ParseForm(); err != nil {
+		if tooLarge(err) {
+			http.Error(w, "request body is too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		a.setupPage(w, r, false, "The password form could not be read.")
+		return
+	}
+	password := lastValue(r, "password")
+	repeat := lastValue(r, "repeat")
+	if password != repeat {
+		checked = true
+		a.lim.cancel(ip)
+		a.setupPage(w, r, false, store.PasswordMatchRule())
+		return
+	}
+	if err := store.ValidatePassword(password); err != nil {
+		checked = true
+		a.lim.cancel(ip)
+		a.setupPage(w, r, false, err.Error())
+		return
+	}
+	err := a.st.SetInitialPassword(r.Context(), password)
+	if errors.Is(err, store.ErrPasswordExists) {
+		checked = true
+		a.lim.success(ip)
+		a.render(w, http.StatusConflict, page{
+			Title: "Sign in", Station: "Crossbeam", Kind: "login", Version: a.version,
+			Error: "A password is already set. Sign in.",
+		})
+		return
+	}
+	if err != nil {
+		checked = true
+		a.lim.fail(ip)
+		a.setupPage(w, r, false, err.Error())
+		return
+	}
+	session, ok, err := a.st.Login(r.Context(), password)
+	if err != nil || !ok {
+		checked = true
+		a.lim.success(ip)
+		a.render(w, http.StatusOK, page{
+			Title: "Sign in", Station: "Crossbeam", Kind: "login", Version: a.version,
+			Error: "The password is saved. Sign in.",
+		})
+		return
+	}
+	checked = true
+	a.lim.success(ip)
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    session.Token,
+		Path:     "/",
+		MaxAge:   int(session.Expires.Sub(time.Now()).Seconds()),
+		Expires:  session.Expires,
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+	})
+	http.Redirect(w, r, "/bulletins", http.StatusSeeOther)
+}
+
 func (a *app) login(w http.ResponseWriter, r *http.Request, local, api bool) {
 	if local {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The local socket does not use a password."})
+		return
+	}
+	if a.needsPassword(r) {
+		if api {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Open the panel and set the sysop password."})
+			return
+		}
+		http.Redirect(w, r, "/setup", http.StatusSeeOther)
 		return
 	}
 	ip := remoteIP(r)
@@ -423,6 +591,7 @@ func (a *app) settingsPage(w http.ResponseWriter, r *http.Request, local bool, m
 	if msg != "" {
 		status = http.StatusBadRequest
 	}
+	show, quiet := radioPending(current)
 	note, radioOK := "", true
 	if a.radio != nil {
 		note, radioOK = a.radio.Status()
@@ -445,7 +614,8 @@ func (a *app) settingsPage(w http.ResponseWriter, r *http.Request, local bool, m
 		RadioOK:     radioOK,
 		URLWarning:  ai.URLWarning(current[settings.KeyAIURL], nil),
 		Starting:    needsCallsign(current),
-		RadioNext:   needsRadio(current),
+		RadioNext:   show,
+		RadioQuiet:  quiet,
 		Pending:     lists.Pending,
 		Approved:    lists.Approved,
 		Denied:      lists.Denied,
@@ -654,10 +824,6 @@ func needsCallsign(current map[string]string) bool {
 	return strings.TrimSpace(current[settings.KeyCallsign]) == ""
 }
 
-func needsRadio(current map[string]string) bool {
-	return !needsCallsign(current) && strings.TrimSpace(current[settings.KeyKiss]) == ""
-}
-
 func (a *app) articlesPage(w http.ResponseWriter, r *http.Request, local bool) {
 	csrf, ok := a.requireSession(w, r, local)
 	if !ok {
@@ -673,10 +839,11 @@ func (a *app) articlesPage(w http.ResponseWriter, r *http.Request, local bool) {
 		http.Error(w, cleanErr(err), http.StatusInternalServerError)
 		return
 	}
+	show, quiet := radioPending(current)
 	view := page{
 		Title: "Bulletins", Station: stationName(current), Authed: true, CSRF: csrf,
 		Kind: "articles", Version: a.version, Starting: needsCallsign(current),
-		RadioNext: needsRadio(current),
+		RadioNext: show, RadioQuiet: quiet,
 	}
 	for _, item := range list {
 		view.Articles = append(view.Articles, articleView{
@@ -938,9 +1105,20 @@ func (a *app) articleIn(r *http.Request, rowID int64) (store.ArticleIn, error) {
 }
 
 func (a *app) render(w http.ResponseWriter, status int, view page) {
+	view.Callsign = a.savedCallsign()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = a.tmpl.ExecuteTemplate(w, "page", view)
+}
+
+// savedCallsign is the station callsign already stored. An empty result
+// leaves the society name in the header.
+func (a *app) savedCallsign() string {
+	current, err := a.st.Settings(context.Background())
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(current[settings.KeyCallsign])
 }
 
 func (a *app) badForm(w http.ResponseWriter, err error) {

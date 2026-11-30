@@ -6,17 +6,17 @@ Crossbeam dials a KISS TNC and carries AX.25 connected mode. It does not modulat
 
 The framing is the KISS protocol published by K3MC and KA9Q. A frame starts and ends with FEND, and FEND or FESC inside the frame is escaped. The first byte after FEND is the port and the command. Port 0 is the only port this station uses. A data frame is an AX.25 frame without its frame check sequence. The TNC adds that check sequence.
 
-The radio is off until `kiss.tnc` is set.
+The radio is off until `kiss.tnc` is set. A fresh install sets it to `127.0.0.1:8001`. Clear the box to turn it off.
 
 ## Graywolf
 
 A first setup, ending when Crossbeam is dialing the modem, is `docs/graywolf.md`.
 
-Graywolf is the supported modem. Use modem mode, so Graywolf supplies the radio and Crossbeam is the TCP client. The conventional KISS port is 6700. On the same machine the address is `127.0.0.1:6700`. The channel is 1200 baud AFSK.
+Graywolf is the supported modem. Use modem mode, so Graywolf supplies the radio and Crossbeam is the TCP client. The TCP KISS port is 8001. On the same machine the address is `127.0.0.1:8001`. The channel is 1200 baud AFSK. Graywolf's AGW port is `0.0.0.0:8000`. Crossbeam does not dial that port.
 
 Turn on connected mode (`allow_connected_mode`). It is off by default, and Graywolf then drops connected frames. Leave `gate_tx_to_is` off. Leave the digipeater off on that channel. Leave the iGate off. Do not enable transmit for the digipeater, the beacon, or the iGate on this interface. Do not use TNC mode. That mode expects an external TNC to dial Graywolf.
 
-The package installs Graywolf and enables its service. Start it with `systemctl start graywolf` when this port should be used. Crossbeam does not start Graywolf and does not call its web API. The web UI is port 8080, and AGWPE is a different protocol. Neither is used here.
+The package installs Graywolf and enables its service. Start it with `systemctl start graywolf` when this port should be used. Crossbeam does not start Graywolf and does not call its web API. The web UI is port 8080. AGWPE on `0.0.0.0:8000` is for other programs. Crossbeam uses the KISS port.
 
 9600 baud is not a supported radio mode. A serial rate of 9600 in the Graywolf handbook is the cable rate to a hardware TNC, not the on-air mode. This port is TCP only. A later serial TNC can use the same framing.
 
@@ -68,7 +68,7 @@ When the TNC is down, or a write to it fails, Crossbeam closes that TCP connecti
 
 ```bash
 crossbeam settings set station.callsign N0CALL --state /var/lib/crossbeam
-crossbeam settings set kiss.tnc 127.0.0.1:6700 --state /var/lib/crossbeam
+crossbeam settings set kiss.tnc 127.0.0.1:8001 --state /var/lib/crossbeam
 ```
 
 `station.callsign` is the address on the radio. Restart `crossbeam serve` after changing `kiss.tnc`. `--kiss HOST:PORT` uses another address for one start and does not change the saved setting. Validation is described in `docs/settings.md`.

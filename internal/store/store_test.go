@@ -64,8 +64,18 @@ func TestPasswordAndModes(t *testing.T) {
 	if err != nil || has {
 		t.Fatalf("has %v err %v", has, err)
 	}
-	if err := s.SetPassword(ctx, strings.Repeat("a", 11)); err == nil {
-		t.Fatal("11 characters was accepted")
+	if err := s.SetPassword(ctx, strings.Repeat("a", 7)); err == nil {
+		t.Fatal("7 characters was accepted")
+	}
+	if err := s.SetInitialPassword(ctx, strings.Repeat("a", 8)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetInitialPassword(ctx, "test-password-1"); !errors.Is(err, ErrPasswordExists) {
+		t.Fatalf("second initial password: %v", err)
+	}
+	ok, err := s.CheckPassword(ctx, strings.Repeat("a", 8))
+	if err != nil || !ok {
+		t.Fatalf("initial password %v %v", ok, err)
 	}
 	if err := s.SetPassword(ctx, strings.Repeat("a", 73)); err == nil {
 		t.Fatal("73 bytes was accepted")
@@ -77,7 +87,7 @@ func TestPasswordAndModes(t *testing.T) {
 	if err := s.SetPassword(ctx, password); err != nil {
 		t.Fatal(err)
 	}
-	ok, err := s.CheckPassword(ctx, password)
+	ok, err = s.CheckPassword(ctx, password)
 	if err != nil || !ok {
 		t.Fatalf("check %v %v", ok, err)
 	}

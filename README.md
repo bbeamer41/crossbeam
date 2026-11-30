@@ -12,7 +12,7 @@ This is not the Rust library of the same name. The license is GPL-3.0-or-later. 
 2. [Save your callsign and write one bulletin](docs/start.md).
 3. [Turn the radio on](docs/graywolf.md) when you are ready. The supported modem is Graywolf, at 1200 baud.
 
-A station that connects types `?`, then `LIST`, then `READ 1`, then `BYE`.
+A station that connects types `?`, then `LIST`, then `READ 1`, then `BYE`. Prompt in the panel runs those same words on this computer.
 
 Examples in these pages use `N0CALL` as a placeholder. Type the callsign on your license.
 
@@ -20,7 +20,7 @@ The full list of guides is [docs/README.md](docs/README.md).
 
 ## Install
 
-The Debian package installs Crossbeam and Graywolf on a 64-bit PC or on 64-bit Raspberry Pi OS. It does not start Crossbeam. Graywolf's service is enabled and stays stopped until you start it. Run these commands on each computer before the first install. The password step is in [docs/install.md](docs/install.md).
+The Debian package installs Crossbeam and Graywolf on a 64-bit PC or on 64-bit Raspberry Pi OS. It does not start Crossbeam. Graywolf's service is enabled and stays stopped until you start it. Run these commands on each computer before the first install. After Crossbeam starts, the first page in the browser sets the sysop password. The rules are in [docs/install.md](docs/install.md).
 
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
@@ -45,9 +45,11 @@ sudo systemctl restart crossbeam
 
 That upgrade also installs Graywolf when it is not already installed. `sudo apt upgrade` also upgrades every other pending package. The package does not restart Crossbeam, so restart it yourself after that command.
 
+A fresh install is already set to these ports. The panel uses port 8443 on all network interfaces (`0.0.0.0`). Telnet uses `0.0.0.0:8010`. FBB-style TCP uses `0.0.0.0:8011`. TCP KISS uses `127.0.0.1:8001`. Those open after the callsign is saved and the service is restarted. Clear a box to turn that port off. AGW is Graywolf's port `0.0.0.0:8000`. Turn it on in Graywolf. The radio stays quiet until Graywolf has a channel and the FCC lists both stations.
+
 ## What you can add later
 
-Every one of these stays off while its setting is empty. Saving a callsign does not turn them on.
+The packet link, NET/ROM, NomadNet, MeshCore, and the assistant stay off while their settings are empty. Telnet, forwarding, and the modem address are already filled in. They open after the callsign is saved and the service is restarted. The radio stays quiet until Graywolf answers on port 8001.
 
 | When you want it | Where to read |
 | --- | --- |
@@ -76,7 +78,7 @@ Every one of these stays off while its setting is empty. Saving a callsign does 
 
 ## What this version includes
 
-The panel is HTTPS, on an address of this computer, with one sysop login and no default password. The same settings can be changed in the browser and with the `crossbeam` command. An empty box leaves that part off. Faint text in a box is an example. The i beside a box explains it.
+The panel is HTTPS, on an address of this computer, with one sysop login and no default password. The first visit sets that password. The same settings can be changed in the browser and with the `crossbeam` command. An empty box leaves that part off. Faint text in a box is an example. The i beside a box explains it.
 
 Compose shows the packet bulletin and the NomadNet page for one article before you save it.
 

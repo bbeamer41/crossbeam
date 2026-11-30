@@ -4,7 +4,7 @@ Crossbeam is a bulletin board for an amateur radio station. You write a note on 
 
 This page is the first hour. It ends when your callsign is saved and one bulletin is on the board. Install first, with [install.md](install.md). The radio is the hour after this one, in [graywolf.md](graywolf.md). The other documents are for a station that is already running. The list is [README.md](README.md).
 
-Leave every setting you do not recognize empty. An empty setting is off.
+Leave a setting empty to turn that part off. A fresh install already fills in telnet `0.0.0.0:8010`, forwarding `0.0.0.0:8011`, and TCP KISS `127.0.0.1:8001`. After the callsign is saved and the service is restarted, those ports open. Clear a box to turn that part off. AGW `0.0.0.0:8000` is Graywolf's port. Turn it on there.
 
 ## What you need
 
@@ -14,10 +14,9 @@ A Technician license is enough. The callsign on that license is the address of t
 
 ## Install
 
-Install the package by the steps in `docs/install.md`. Then set a sysop password and start the service. The password is at least 12 characters. The program asks for it twice and does not print it.
+Install the package by the steps in `docs/install.md`. Then start the service.
 
 ```bash
-sudo -u crossbeam crossbeam sysop password --state /var/lib/crossbeam
 sudo systemctl enable --now crossbeam
 ```
 
@@ -29,9 +28,11 @@ The service log prints the panel address and the certificate fingerprint. The sa
 crossbeam status --socket /run/crossbeam/crossbeam.sock
 ```
 
-Open the `https://` address in a browser. The certificate is self-signed, so the browser warns once. Compare the fingerprint it shows with the one in the log, then continue. Sign in with the sysop password.
+Open the `https://` address in a browser. The certificate is self-signed, so the browser warns once. Compare the fingerprint it shows with the one in the log, then continue.
 
-If the log says `https://127.0.0.1:8443`, the panel is only on this computer. That happens when the service started before the network address was ready. The address to use on your own network is in `docs/settings.md` under `admin.listen`. Saving it and restarting the service opens the panel there.
+The first page sets the sysop password. Use at least 8 characters and type it in both boxes. Spaces are kept. A control character is not allowed, and the password can be at most 72 bytes. The page lists those rules. There is no default. Anyone who can open the page can set the password, so save it before other people can reach this computer. The next visit signs in with that password.
+
+The panel listens on every interface on port 8443. Open `https://` and the address of this computer, with that port. The log prints one address you can use. Another computer on the same network uses that address.
 
 ## Save your callsign
 
@@ -39,7 +40,7 @@ Open Settings. The first box is your callsign. Type the callsign on your license
 
 A dash and a number, such as `-1`, is an extra address for the same license. You can leave that off until you know you want it.
 
-The rest of the page can stay as it is. Each box has an example in faint text and an i that explains the setting. Those are there for later.
+The rest of the page can stay as it is. Telnet is `0.0.0.0:8010`, forwarding is `0.0.0.0:8011`, and the modem address is `127.0.0.1:8001`. Restart the service after this save so those ports open. Each box has an example in faint text and an i that explains the setting. Those are there for later.
 
 ## Write one bulletin
 
@@ -60,17 +61,19 @@ BYE
 
 `?` lists the commands. `LIST` lists the bulletins. `READ` and a number opens one. `BYE` disconnects.
 
-You cannot type those from the panel. The panel is where you write and edit. The prompt is what a connected station sees. Connecting that station is the next step, and it can wait.
+Open Prompt in the panel and type those same words. The page stays on this computer, so you do not need a second radio. BYE on that page does not stop the service.
+
+The panel is still where you write and edit. Connecting another station is the next step, and it can wait.
 
 ## Turn the radio on later
 
-The Crossbeam package already installed Graywolf. The radio stays quiet until you start Graywolf, give it a channel, and set `kiss.tnc`, usually to `127.0.0.1:6700`. The hour that turns the radio on is `docs/graywolf.md`. The KISS port itself is `docs/radio.md`.
+The Crossbeam package already installed Graywolf. The modem address is already `127.0.0.1:8001`. The radio stays quiet until you start Graywolf, give it a channel, and open TCP KISS on that port. The panel keeps the radio steps until that address answers. AGW listens on `0.0.0.0:8000` when you turn it on in Graywolf. The hour that turns the radio on is `docs/graywolf.md`. The KISS port itself is `docs/radio.md`.
 
 A transmission goes out only when the FCC lists both stations as active amateur licenses. A brand-new callsign has to be in that list first. Until then the board still works on this computer.
 
 ## The rest can wait
 
-These are off while their settings are empty. Each one has its own document. You do not need any of them for the first hour.
+Telnet and forwarding are already filled in. They open when the callsign is saved and the service is restarted. The link, the radio, NET/ROM, NomadNet, MeshCore, and the assistant stay off until you set them. Each one has its own document. You do not need any of them for the first hour.
 
 | When you want it | Setting | Document |
 | --- | --- | --- |
@@ -82,4 +85,4 @@ These are off while their settings are empty. Each one has its own document. You
 | A MeshCore radio that answers LIST and READ | `mesh.device` | `docs/meshcore.md` |
 | An AI assistant on the station prompt | `ai.enabled` | `docs/ai.md` |
 
-The settings page lists every one of these. Saving a callsign does not turn them on.
+The settings page lists every one of these. Saving a callsign opens the telnet and forwarding ports that are already filled in, after a restart. It leaves the link, the radio, NET/ROM, NomadNet, MeshCore, and the assistant off.

@@ -2,7 +2,7 @@
 
 This page puts Crossbeam on a Debian, Ubuntu, or 64-bit Raspberry Pi OS computer and opens the panel. After you sign in, [start.md](start.md) is the next hour: save your callsign and write one bulletin. The radio can wait. That hour is [graywolf.md](graywolf.md).
 
-The package installs Crossbeam and Graywolf. Graywolf is the modem. Its service is enabled and stays stopped until you start it, and it has no radio channel yet, so it does not key a transmitter. Crossbeam's own service stays off until you set a password and start it. The package does not change any other packet service on the machine.
+The package installs Crossbeam and Graywolf. Graywolf is the modem. Its service is enabled and stays stopped until you start it, and it has no radio channel yet, so it does not key a transmitter. Crossbeam's own service stays off until you start it. The first page in the browser sets the password. The package does not change any other packet service on the machine.
 
 The archive is `amd64` and `arm64`. A 64-bit PC uses `amd64`. A Raspberry Pi running 64-bit Raspberry Pi OS uses `arm64`. This archive has no 32-bit package. Use the 64-bit image.
 
@@ -47,7 +47,7 @@ Installing it also installs Graywolf 0.14.14, the modem. Graywolf's package enab
 
 Graywolf's source for this version is <https://github.com/chrissnell/graywolf/archive/refs/tags/v0.14.14.tar.gz>. Its license is GPL-2.0. Crossbeam stays GPL-3.0-or-later. The two programs stay separate.
 
-Set the sysop password before you start Crossbeam.
+Start Crossbeam, then set the sysop password on the first page in the browser.
 
 Removing the package leaves the state directory in place. Purging the package removes the `crossbeam` user and group and still leaves that directory. Installing the package again gives that directory, and the files inside it, to the new `crossbeam` user. Copy `/var/lib/crossbeam` first if you want to keep the database, the TLS key, and the settings, and put that copy back before the service starts. After a purge, add each operator to the new `crossbeam` group again. The package does not remember who was in the old group.
 
@@ -65,13 +65,20 @@ sudo systemctl restart crossbeam
 
 ## Password
 
-Set a sysop password before the service starts. There is no default. The password is at least 12 characters, it is read from the terminal, and it is not stored in the command line. The command asks for it a second time and does not save it when the two entries differ.
+Start the service, open the panel, and set the password on the first page. There is no default. The page lists the rules:
+
+- Use at least 8 characters.
+- Spaces are kept. A control character is not allowed.
+- Use at most 72 bytes.
+- Type the same password in both boxes.
+
+Anyone who can open that page can set the password, so save it before other people can reach the computer. The next visit asks you to sign in with it.
+
+The command can set or change the password later. It asks twice and does not save the password when the two entries differ. It is not stored in the command line.
 
 ```bash
 sudo -u crossbeam crossbeam sysop password --state /var/lib/crossbeam
 ```
-
-If the service starts without a password, it exits and tells you to run that command. It does not keep restarting.
 
 ## Service
 
@@ -80,7 +87,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now crossbeam
 ```
 
-The service listens on the saved address, or on a private LAN address at port 8443 when `admin.listen` is empty. It keeps the state directory at mode `0700` and creates files with umask `0077`. The Unix socket is `/run/crossbeam/crossbeam.sock`, mode `0660`, so a user in the `crossbeam` group can use the command without reading the database.
+The service listens on every interface at port 8443 when `admin.listen` is empty, and on the saved address when one is set. It keeps the state directory at mode `0700` and creates files with umask `0077`. The Unix socket is `/run/crossbeam/crossbeam.sock`, mode `0660`, so a user in the `crossbeam` group can use the command without reading the database.
 
 ```bash
 sudo usermod -aG crossbeam "$USER"
@@ -96,11 +103,11 @@ Group membership applies to new logins.
 crossbeam status --socket /run/crossbeam/crossbeam.sock
 ```
 
-Open the `https://` URL in a browser. The certificate is self-signed, so the browser warns until you trust that fingerprint. Then sign in with the sysop password.
+Open the `https://` URL in a browser. The certificate is self-signed, so the browser warns until you trust that fingerprint. The first page sets the sysop password. Later visits sign in with that password.
 
-The first hour after that sign-in is `docs/start.md`: save the station callsign and write one bulletin. The other settings can stay empty.
+The panel listens on every interface on port 8443. Another computer on the same network opens `https://` and the address of this computer, with that port. The first hour after that sign-in is `docs/start.md`: save the station callsign and write one bulletin.
 
-To choose the address instead of the automatic one:
+To choose one address instead of every interface:
 
 ```bash
 sudo -u crossbeam crossbeam settings set admin.listen 192.168.1.20:8443 --state /var/lib/crossbeam
@@ -121,16 +128,16 @@ sudo systemctl restart crossbeam
 crossbeam connect W1AW-1 --socket /run/crossbeam/terminal.sock
 ```
 
-`?` lists the commands. `LIST` lists the bulletins. `READ` and a number reads one. `BYE` disconnects. The terminal socket is mode `0660`, next to the admin socket, so a user in the `crossbeam` group can connect without reading the state directory.
+`?` lists the commands. `LIST` lists the bulletins. `READ` and a number reads one. `BYE` disconnects. The panel Prompt page runs those same commands on this computer. The terminal socket is mode `0660`, next to the admin socket, so a user in the `crossbeam` group can connect without reading the state directory.
 
 ## Radio
 
-The radio stays off until `kiss.tnc` is set. Crossbeam dials a KISS TNC. It does not modulate audio. Graywolf is already installed. Start it, give it a 1200 baud AFSK channel in modem mode, turn connected mode on, and leave its digipeater and iGate off. The usual address on the same machine is `127.0.0.1:6700`. The radio stays quiet until the FCC lists this station and the other station as active amateur licenses. The rest of the node still runs when that check cannot be made. The hour that turns Graywolf on is `docs/graywolf.md`. The KISS port itself is `docs/radio.md`.
+A fresh install sets `kiss.tnc` to `127.0.0.1:8001`. Crossbeam dials that TCP KISS port. It does not modulate audio. Graywolf is already installed. Start it, give it a 1200 baud AFSK channel in modem mode, listen for KISS on `127.0.0.1:8001`, turn connected mode on, and leave its digipeater and iGate off. On Graywolf's AGW page, listen on `0.0.0.0:8000` and turn it on. Crossbeam does not open the AGW port. The radio stays quiet until the FCC lists this station and the other station as active amateur licenses. The rest of the node still runs when that check cannot be made. The hour that turns Graywolf on is `docs/graywolf.md`. The KISS port itself is `docs/radio.md`.
 
 The package depends on `libhamlib-utils`. Plug the radio in, then choose its model, the USB port under `/dev/serial/by-id`, the frequency in MHz, and the mode. Saving those settings tunes the radio. An empty `radio.model` leaves the radio alone. Graywolf still sends the audio and keys the transmitter. The package adds the `crossbeam` user to the `dialout` group when that group exists. The group applies the next time the service starts.
 
 ```bash
-sudo -u crossbeam crossbeam settings set kiss.tnc 127.0.0.1:6700 --state /var/lib/crossbeam
+sudo -u crossbeam crossbeam settings set kiss.tnc 127.0.0.1:8001 --state /var/lib/crossbeam
 sudo systemctl restart crossbeam
 ```
 
@@ -138,13 +145,13 @@ sudo systemctl restart crossbeam
 
 ## Telnet and FBB TCP
 
-Both stay off until you set them. Telnet reaches the station prompt. FBB TCP carries the ASCII bulletin exchange on a raw TCP session. The bytes are cleartext. Details are in `docs/peers.md`.
+Telnet and forwarding listen on every IPv4 interface after the callsign is saved and the service is restarted. Telnet is port 8010. Forwarding is port 8011. Those are the ports a Direwolf bulletin board uses. The bytes are cleartext. Clear an address to turn that port off. Details are in `docs/peers.md`.
 
 ```bash
-sudo -u crossbeam crossbeam settings set telnet.listen 192.168.1.20:8770 --state /var/lib/crossbeam
-sudo -u crossbeam crossbeam settings set telnet.peers W1AW-1@192.168.1.21:8770 --state /var/lib/crossbeam
-sudo -u crossbeam crossbeam settings set fbb.listen 192.168.1.20:6300 --state /var/lib/crossbeam
-sudo -u crossbeam crossbeam settings set fbb.peers W1AW-1@192.168.1.21:6300 --state /var/lib/crossbeam
+sudo -u crossbeam crossbeam settings set telnet.listen 0.0.0.0:8010 --state /var/lib/crossbeam
+sudo -u crossbeam crossbeam settings set telnet.peers W1AW-1@192.168.1.21:8010 --state /var/lib/crossbeam
+sudo -u crossbeam crossbeam settings set fbb.listen 0.0.0.0:8011 --state /var/lib/crossbeam
+sudo -u crossbeam crossbeam settings set fbb.peers W1AW-1@192.168.1.21:8011 --state /var/lib/crossbeam
 sudo systemctl restart crossbeam
 ```
 
@@ -205,7 +212,7 @@ sudo chmod 0700 /var/lib/crossbeam
 sudo cp deploy/crossbeam.service /etc/systemd/system/crossbeam.service
 ```
 
-`deploy/crossbeam.service` expects `/usr/local/bin/crossbeam`. Set the password, then start the service with the commands above.
+`deploy/crossbeam.service` expects `/usr/local/bin/crossbeam`. Start the service, then set the password on the first page in the browser.
 
 ## Files
 

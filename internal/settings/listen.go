@@ -17,8 +17,8 @@ import (
 type LookupIP func(ctx context.Context, host string) ([]net.IP, error)
 
 // ValidateListen checks a saved admin.listen value. An empty value means
-// the next start chooses a private address. Port 0 is rejected. A hostname
-// is not resolved here, so a save works with no network.
+// the next start listens on every interface at port 8443. Port 0 is
+// rejected. A hostname is not resolved here, so a save works with no network.
 func ValidateListen(listen string, public bool) error {
 	if listen == "" {
 		return nil
@@ -47,9 +47,9 @@ type Plan struct {
 }
 
 // Resolve turns a saved listen value into the addresses Start should
-// bind. An empty value becomes a private LAN address on port 8443, or
-// 127.0.0.1:8443 when the host has none. A hostname is resolved now.
-// Every result must be a local address unless public is set. A DNS
+// bind. An empty value listens on every IPv4 and IPv6 interface at
+// port 8443. A hostname is resolved now. A saved address must be local
+// unless public is set. 0.0.0.0 and :: are allowed either way. A DNS
 // failure stops the start. Port 0 is rejected.
 func Resolve(listen string, public bool, lookup LookupIP) (Plan, error) {
 	return resolve(listen, public, lookup, false)
@@ -64,7 +64,7 @@ func ResolveBind(listen string, public bool, lookup LookupIP) (Plan, error) {
 func resolve(listen string, public bool, lookup LookupIP, allowZero bool) (Plan, error) {
 	listen = strings.TrimSpace(listen)
 	if listen == "" {
-		listen = autoListen()
+		return defaultPanelPlan(), nil
 	}
 	host, port, err := splitListen(listen)
 	if err != nil {
@@ -162,10 +162,7 @@ func classify(ip net.IP, public bool) error {
 		return fmt.Errorf("admin.listen address is not valid")
 	}
 	if ip.IsUnspecified() {
-		if public {
-			return nil
-		}
-		return fmt.Errorf("admin.listen refuses an unspecified address")
+		return nil
 	}
 	if public || isLocal(ip) {
 		return nil
@@ -187,32 +184,9 @@ func isLocal(ip net.IP) bool {
 	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()
 }
 
-// autoListen picks the first global-unicast private IPv4 on a
-// non-loopback interface. It never picks a public address or 0.0.0.0.
-func autoListen() string {
-	ifaces, err := net.Interfaces()
-	if err != nil {
-		return "127.0.0.1:8443"
-	}
-	for _, iface := range ifaces {
-		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
-			continue
-		}
-		addrs, err := iface.Addrs()
-		if err != nil {
-			continue
-		}
-		for _, addr := range addrs {
-			ipnet, ok := addr.(*net.IPNet)
-			if !ok {
-				continue
-			}
-			ip := ipnet.IP.To4()
-			if ip == nil || !ip.IsPrivate() || !ip.IsGlobalUnicast() {
-				continue
-			}
-			return net.JoinHostPort(ip.String(), "8443")
-		}
-	}
-	return "127.0.0.1:8443"
+// defaultPanelPlan listens on every IPv4 interface and every IPv6
+// interface. The two sockets stay separate. Go does not accept IPv4
+// connections on the IPv6 wildcard.
+func defaultPanelPlan() Plan {
+	return Plan{Addrs: []string{"0.0.0.0:8443", "[::]:8443"}}
 }
