@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.5
+
+- The first page in the browser sets the sysop password. Use at least 8 characters and at most 72 bytes. Spaces are kept. A control character is not allowed. Type it in both boxes. `crossbeam sysop password` can still change it later.
+- A fresh install listens on every network interface. The panel is port 8443. Telnet is `0.0.0.0:8010`. Bulletin forwarding is `0.0.0.0:8011`. The modem address is `127.0.0.1:8001`. Those open after the callsign is saved and the service is restarted. Clear a box to turn that part off.
+- AGW on `0.0.0.0:8000` is turned on in Graywolf. Crossbeam does not open that port. The radio stays quiet until Graywolf is listening and the FCC lists both stations.
+- The panel is dark by default. Dark mode stays in the top right of every page, including sign-in. After the callsign is saved, the header shows that callsign. The footer still says Texas Packet Radio Society.
+- Prompt in the panel runs the station commands on this computer.
+
 ## 0.10.4
 
 - The apt archive is `amd64` and `arm64`. A 64-bit PC and 64-bit Raspberry Pi OS use the same install commands. There is no 32-bit package.
