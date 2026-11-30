@@ -223,12 +223,13 @@ func hostAllowed(r *http.Request, hosts hostSet) bool {
 	}
 	origin := r.Header.Get("Origin")
 	// A browser that has not trusted the self-signed certificate sends
-	// Origin "null" for a form post. Sign-in and sign-out are allowed.
+	// Origin "null" for a form post. The first password, sign-in, and
+	// sign-out are allowed.
 	// The Host check above still has to match. Other requests have to
 	// name this panel. An empty Origin is a client that is not a browser.
 	if origin == "null" {
 		switch r.URL.Path {
-		case "/login", "/api/login", "/logout", "/api/logout":
+		case "/login", "/api/login", "/logout", "/api/logout", "/setup":
 			return true
 		default:
 			return false

@@ -29,14 +29,21 @@ import (
 
 const (
 	bcryptCost       = 12
-	minPasswordRunes = 12
+	minPasswordRunes = 8
 	maxPasswordBytes = 72
 	sessionHours     = 12
 	schemaVersion    = 1
+	// passwordMatchRule is the repeated-entry rule. ValidatePassword does
+	// not see both entries, so the form and the command check it themselves.
+	passwordMatchRule = "Type the same password in both boxes."
 )
 
-// ErrNoPassword means serve was started before a sysop password was set.
+// ErrNoPassword means a sysop password has not been stored. The service
+// still starts, and the panel asks for the password on its first page.
 var ErrNoPassword = errors.New("no sysop password is set")
+
+// ErrPasswordExists means the first password was already saved.
+var ErrPasswordExists = errors.New("a sysop password is already set")
 
 // ErrNoSession means the cookie does not match a live session.
 var ErrNoSession = errors.New("session not found")
@@ -263,20 +270,78 @@ ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash
 	return nil
 }
 
+// PasswordMatchRule is the repeated-entry rule shown on the password page.
+func PasswordMatchRule() string {
+	return passwordMatchRule
+}
+
+// PasswordRules is every rule for a sysop password, in the order the
+// password page lists them. ValidatePassword enforces the first three.
+// The last one compares the two boxes.
+func PasswordRules() []string {
+	return []string{
+		fmt.Sprintf("Use at least %d characters.", minPasswordRunes),
+		"Spaces are kept. A control character is not allowed.",
+		fmt.Sprintf("Use at most %d bytes.", maxPasswordBytes),
+		passwordMatchRule,
+	}
+}
+
 // ValidatePassword checks length and control characters. Spaces are kept.
 // Callers trim trailing CR and LF from the input line before this.
 func ValidatePassword(password string) error {
+	rules := PasswordRules()
 	for _, r := range password {
 		if r < 0x20 || r == 0x7f {
-			return fmt.Errorf("password contains a control character")
+			return errors.New(rules[1])
 		}
 	}
 	if utf8.RuneCountInString(password) < minPasswordRunes {
-		return fmt.Errorf("password must be at least 12 characters")
+		return errors.New(rules[0])
 	}
 	if len(password) > maxPasswordBytes {
-		return fmt.Errorf("password is longer than 72 bytes")
+		return errors.New(rules[2])
 	}
+	return nil
+}
+
+// SetInitialPassword stores the first sysop password. A password that is
+// already stored is left as it is, and ErrPasswordExists is returned.
+func (s *Store) SetInitialPassword(ctx context.Context, password string) error {
+	if err := ValidatePassword(password); err != nil {
+		return err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `
+INSERT INTO sysop (id, password_hash)
+SELECT 1, ?
+WHERE NOT EXISTS (SELECT 1 FROM sysop WHERE id = 1)
+`, string(hash))
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrPasswordExists
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions`); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.tighten()
 	return nil
 }
 

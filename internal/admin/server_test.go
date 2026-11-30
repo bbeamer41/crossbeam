@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -74,13 +76,21 @@ func TestPanelFlow(t *testing.T) {
 	if res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("script %d", res.StatusCode)
 	}
+	res, err = anon.Get(base + "/theme.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readAll(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(body, "crossbeam-theme") || res.Header.Get("Content-Type") != "text/javascript; charset=utf-8" {
+		t.Fatalf("theme %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
 
 	res, err = client.PostForm(base+"/login", url.Values{"password": {"not-the-password"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	body = readAll(t, res)
-	if res.StatusCode != http.StatusUnauthorized || !strings.Contains(body, "The password is not right.") || !strings.Contains(body, "Texas Packet Radio Society") || !strings.Contains(body, "Presented by Texas Packet Radio Society") {
+	if res.StatusCode != http.StatusUnauthorized || !strings.Contains(body, "The password is not right.") || !strings.Contains(body, "Texas Packet Radio Society") || !strings.Contains(body, "Presented by Texas Packet Radio Society") || !strings.Contains(body, `id="theme-toggle"`) || !strings.Contains(body, "Dark mode") {
 		t.Fatalf("bad login %d %s", res.StatusCode, body)
 	}
 
@@ -125,6 +135,12 @@ func TestPanelFlow(t *testing.T) {
 	}
 	if !strings.Contains(page, "Save your callsign first.") {
 		t.Fatal("settings hid the first-hour line")
+	}
+	if !strings.Contains(page, `<span class="brand-full">Texas Packet Radio Society</span>`) {
+		t.Fatal("header changed before a callsign was saved")
+	}
+	if !strings.Contains(page, `id="theme-toggle"`) || !strings.Contains(page, "Dark mode") {
+		t.Fatal("settings hid the theme toggle")
 	}
 	if strings.Contains(page, "Turn on the radio") {
 		t.Fatal("radio steps showed before the callsign was saved")
@@ -374,8 +390,11 @@ func TestPanelFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	page = readAll(t, res)
-	if strings.Contains(page, "Start here") || !strings.Contains(page, "Turn on the radio") || !strings.Contains(page, "127.0.0.1:6700") || !strings.Contains(page, "connected mode") {
+	if strings.Contains(page, "Start here") || !strings.Contains(page, "Turn on the radio") || !strings.Contains(page, "127.0.0.1:8001") || !strings.Contains(page, "0.0.0.0:8000") || !strings.Contains(page, "connected mode") {
 		t.Fatalf("radio steps after the callsign: %s", page)
+	}
+	if !strings.Contains(page, `<span class="brand-full">K5LEB</span>`) {
+		t.Fatal("header kept the society name after the callsign was saved")
 	}
 	res, err = client.Get(base + "/settings")
 	if err != nil {
@@ -385,7 +404,13 @@ func TestPanelFlow(t *testing.T) {
 	if strings.Contains(page, "Save your callsign first.") || !strings.Contains(page, "Every setting is on this page.") || !strings.Contains(page, "Turn on the radio") {
 		t.Fatal("settings missed the radio steps")
 	}
-	req, err = http.NewRequest(http.MethodPut, "http://crossbeam/api/settings", strings.NewReader(`{"kiss.tnc":"127.0.0.1:6700"}`))
+	quiet, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	quietAddr := quiet.Addr().String()
+	quiet.Close()
+	req, err = http.NewRequest(http.MethodPut, "http://crossbeam/api/settings", strings.NewReader(`{"kiss.tnc":"`+quietAddr+`"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,8 +429,43 @@ func TestPanelFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	page = readAll(t, res)
+	if !strings.Contains(page, "Turn on the radio") || !strings.Contains(page, "Nothing is listening") || strings.Contains(page, "Start here") {
+		t.Fatalf("radio steps hid before the modem answered: %s", page)
+	}
+	res, err = client.Get(base + "/settings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = readAll(t, res)
+	if !strings.Contains(page, "Turn on the radio") || !strings.Contains(page, "Nothing is listening") || strings.Contains(page, "Save your callsign first.") || !strings.Contains(page, "Every setting is on this page.") {
+		t.Fatal("settings hid the radio steps before the modem answered")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	req, err = http.NewRequest(http.MethodPut, "http://crossbeam/api/settings", strings.NewReader(`{"kiss.tnc":"`+ln.Addr().String()+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Crossbeam-Request", "1")
+	res, err = unixClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("kiss listen put %d", res.StatusCode)
+	}
+	res, err = client.Get(base + "/bulletins")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = readAll(t, res)
 	if strings.Contains(page, "Turn on the radio") || strings.Contains(page, "Start here") {
-		t.Fatalf("radio steps remained after kiss.tnc was saved: %s", page)
+		t.Fatalf("radio steps remained after the modem answered: %s", page)
 	}
 	res, err = client.Get(base + "/settings")
 	if err != nil {
@@ -431,8 +491,161 @@ func TestPanelFlow(t *testing.T) {
 	}
 }
 
+func TestPracticePrompt(t *testing.T) {
+	running, st, client := startPanel(t)
+	base := running.URL
+	anon := trustClient(t, filepath.Join(st.Dir(), "tls", "cert.pem"))
+	anon.Jar = nil
+	res, err := anon.Get(base + "/prompt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readAll(t, res)
+	if res.StatusCode != http.StatusUnauthorized || !strings.Contains(body, "Sign in is required.") {
+		t.Fatalf("anon prompt %d %s", res.StatusCode, body)
+	}
+	res, err = client.PostForm(base+"/login", url.Values{"password": {"test-password-1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("login %d", res.StatusCode)
+	}
+	res, err = client.Get(base + "/prompt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := readAll(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, "Crossbeam BBS") || !strings.Contains(page, "BBS&gt;") || !strings.Contains(page, `name="line"`) {
+		t.Fatalf("empty prompt %d %s", res.StatusCode, page)
+	}
+	if _, err := st.Apply(context.Background(), map[string]string{settings.KeyCallsign: "K5LEB"}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := st.SaveArticle(context.Background(), store.ArticleIn{
+		Title:   "Hello",
+		Author:  "K5LEB",
+		Created: "2026-10-18T15:04:05Z",
+		Body:    "The net meets.",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err = client.Get(base + "/prompt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = readAll(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, "Crossbeam K5LEB") || !strings.Contains(page, "K5LEB&gt;") || !strings.Contains(page, `maxlength="236"`) {
+		t.Fatalf("prompt %d %s", res.StatusCode, page)
+	}
+	if transcriptFrom(t, page) != "Crossbeam K5LEB\nK5LEB>" {
+		t.Fatalf("banner %q", transcriptFrom(t, page))
+	}
+	res, err = client.PostForm(base+"/prompt", url.Values{
+		"csrf":       {csrfFrom(t, page)},
+		"transcript": {"Crossbeam K5LEB\nK5LEB>\x00"},
+		"line":       {""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = readAll(t, res)
+	if res.StatusCode != http.StatusOK || strings.Contains(page, `class="error"`) || strings.Contains(transcriptFrom(t, page), "\x00") || transcriptFrom(t, page) != "Crossbeam K5LEB\nK5LEB>" {
+		t.Fatalf("empty line %d %q", res.StatusCode, transcriptFrom(t, page))
+	}
+	page = postPrompt(t, client, base, page, "LIST")
+	if !strings.Contains(page, "Hello") || !strings.Contains(transcriptFrom(t, page), "K5LEB> LIST") {
+		t.Fatalf("list %s", transcriptFrom(t, page))
+	}
+	page = postPrompt(t, client, base, page, "READ "+strconv.FormatInt(saved.RowID, 10))
+	got := transcriptFrom(t, page)
+	if !strings.Contains(got, "Title: Hello") || !strings.Contains(got, "The net meets.") {
+		t.Fatalf("read %s", got)
+	}
+	page = postPrompt(t, client, base, page, `say "hi"`)
+	got = transcriptFrom(t, page)
+	if !strings.Contains(got, "Unknown command.") || !strings.Contains(got, `say "hi"`) {
+		t.Fatalf("unknown %s", got)
+	}
+	page = postPrompt(t, client, base, page, "AI what is a repeater")
+	if !strings.Contains(transcriptFrom(t, page), "Unknown command.") {
+		t.Fatalf("ai %s", transcriptFrom(t, page))
+	}
+	longLine := strings.Repeat("A", 237)
+	res, err = client.PostForm(base+"/prompt", url.Values{
+		"csrf":       {csrfFrom(t, page)},
+		"transcript": {transcriptFrom(t, page)},
+		"line":       {longLine},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = readAll(t, res)
+	if res.StatusCode != http.StatusBadRequest || !strings.Contains(page, "The line is too long.") || strings.Contains(transcriptFrom(t, page), longLine) {
+		t.Fatalf("long line %d %s", res.StatusCode, page)
+	}
+	res, err = client.PostForm(base+"/prompt", url.Values{
+		"csrf":       {"not-the-token"},
+		"transcript": {transcriptFrom(t, page)},
+		"line":       {"LIST"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readAll(t, res)
+	if res.StatusCode != http.StatusForbidden || !strings.Contains(body, "The form token is missing or wrong.") {
+		t.Fatalf("csrf %d %s", res.StatusCode, body)
+	}
+	page = postPrompt(t, client, base, page, "BYE")
+	if !strings.Contains(page, "Bye") || !strings.Contains(page, "Start again") || strings.Contains(page, `name="line"`) {
+		t.Fatalf("bye %s", page)
+	}
+	res, err = client.Get(base + "/prompt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = readAll(t, res)
+	if res.StatusCode != http.StatusOK || transcriptFrom(t, page) != "Crossbeam K5LEB\nK5LEB>" || !strings.Contains(page, `name="line"`) {
+		t.Fatalf("again %d %s", res.StatusCode, page)
+	}
+}
+
+func postPrompt(t *testing.T, client *http.Client, base, page, line string) string {
+	t.Helper()
+	res, err := client.PostForm(base+"/prompt", url.Values{
+		"csrf":       {csrfFrom(t, page)},
+		"transcript": {transcriptFrom(t, page)},
+		"line":       {line},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readAll(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("prompt %q %d %s", line, res.StatusCode, body)
+	}
+	return body
+}
+
+func transcriptFrom(t *testing.T, body string) string {
+	t.Helper()
+	const open = `<textarea name="transcript" readonly hidden>`
+	i := strings.Index(body, open)
+	if i < 0 {
+		t.Fatalf("transcript not in %s", body)
+	}
+	rest := body[i+len(open):]
+	j := strings.Index(rest, "</textarea>")
+	if j < 0 {
+		t.Fatal("transcript end")
+	}
+	return html.UnescapeString(rest[:j])
+}
+
 func TestPublicBindRejected(t *testing.T) {
-	for _, listen := range []string{"0.0.0.0:8443", "[::]:8443", "1.2.3.4:8443", "8.8.8.8:53"} {
+	for _, listen := range []string{"1.2.3.4:8443", "8.8.8.8:53"} {
 		st := openState(t)
 		_, err := Start(context.Background(), st, Config{Listen: listen})
 		if err == nil {
@@ -448,6 +661,40 @@ func TestPublicBindRejected(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "public address") {
 		t.Fatalf("public name: %v", err)
+	}
+}
+
+func TestWildcardPanelBind(t *testing.T) {
+	st := openState(t)
+	if err := st.SetPassword(context.Background(), "test-password-1"); err != nil {
+		t.Fatal(err)
+	}
+	running, err := Start(context.Background(), st, Config{Listen: "0.0.0.0:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		running.Close()
+		running.Wait()
+	})
+	host, port, err := net.SplitHostPort(running.Listen)
+	if err != nil {
+		t.Fatalf("listen %s", running.Listen)
+	}
+	if ip := net.ParseIP(host); ip == nil || !ip.IsUnspecified() {
+		t.Fatalf("listen %s", running.Listen)
+	}
+	res, err := trustClient(t, filepath.Join(st.Dir(), "tls", "cert.pem")).Get("https://127.0.0.1:" + port + "/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readAll(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(body, "Sign in") {
+		t.Fatalf("login %d %s", res.StatusCode, body)
+	}
+	got := panelURL("", []string{"0.0.0.0:8443"})
+	if chosen := preferredPanelHost(); chosen != "" && got != "https://"+net.JoinHostPort(chosen, "8443") {
+		t.Fatalf("panel url %s", got)
 	}
 }
 
@@ -606,6 +853,12 @@ func TestHostRules(t *testing.T) {
 	req.Header.Set("Origin", "null")
 	if !hostAllowed(req, named) {
 		t.Fatal("null origin was rejected")
+	}
+	setup := httptest.NewRequest(http.MethodPost, "https://panel.test:8443/setup", nil)
+	setup.Host = "panel.test:8443"
+	setup.Header.Set("Origin", "null")
+	if !hostAllowed(setup, named) {
+		t.Fatal("null origin was rejected on the first password")
 	}
 	api := httptest.NewRequest(http.MethodPost, "https://panel.test:8443/api/login", nil)
 	api.Host = "panel.test:8443"
@@ -820,12 +1073,21 @@ func TestWebAssets(t *testing.T) {
 	if strings.Contains(string(js), "form.title") || !strings.Contains(string(js), "namedItem") || !strings.Contains(string(js), "previewGen") {
 		t.Fatal("compose script should read fields with namedItem and ignore a stale preview")
 	}
+	theme, err := webFS.ReadFile("web/theme.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, needle := range []string{"crossbeam-theme", "data-theme", "localStorage", "theme-toggle"} {
+		if !strings.Contains(string(theme), needle) {
+			t.Errorf("theme script missing %s", needle)
+		}
+	}
 	css, err := webFS.ReadFile("web/app.css")
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := string(css)
-	for _, needle := range []string{"#f7f4ef", "#1a2332", "#002868", "focus-visible", "max-width: 800px"} {
+	for _, needle := range []string{"#f7f4ef", "#1a2332", "#002868", "color-scheme: dark", `html[data-theme="light"]`, "focus-visible", "max-width: 800px"} {
 		if !strings.Contains(text, needle) {
 			t.Errorf("css missing %s", needle)
 		}
@@ -835,10 +1097,16 @@ func TestWebAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 	pageText := string(html)
-	for _, needle := range []string{"Texas Packet Radio Society", "Presented by Texas Packet Radio Society", "/mark.svg"} {
+	for _, needle := range []string{"Texas Packet Radio Society", "Presented by Texas Packet Radio Society", "/mark.svg", "/theme.js", `id="theme-toggle"`, "Dark mode"} {
 		if !strings.Contains(pageText, needle) {
 			t.Errorf("template missing %s", needle)
 		}
+	}
+	if strings.Index(pageText, "/theme.js") > strings.Index(pageText, "/app.css") {
+		t.Fatal("theme script must load before the stylesheet")
+	}
+	if strings.Index(pageText, `id="theme-toggle"`) > strings.Index(pageText, "{{if .Authed}}") {
+		t.Fatal("theme toggle must stay outside the signed-in nav")
 	}
 	if _, err := ParseSocketMode("0666"); err == nil {
 		t.Fatal("0666 accepted")
@@ -1266,6 +1534,129 @@ func TestAISendersAndPublicURL(t *testing.T) {
 	page = readAll(t, res)
 	if strings.Contains(page, ai.URLWarningText) {
 		t.Fatal("a private address was warned")
+	}
+}
+
+func TestFirstPassword(t *testing.T) {
+	st := openState(t)
+	running, err := Start(context.Background(), st, Config{Listen: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		running.Close()
+		running.Wait()
+	})
+	client := trustClient(t, filepath.Join(st.Dir(), "tls", "cert.pem"))
+	base := running.URL
+	res, err := client.Get(base + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, res)
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/setup" {
+		t.Fatalf("home %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	res, err = client.Get(base + "/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, res)
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/setup" {
+		t.Fatalf("login %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	res, err = client.Get(base + "/settings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, res)
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/setup" {
+		t.Fatalf("settings %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	res, err = client.Get(base + "/setup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := readAll(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("setup %d %s", res.StatusCode, page)
+	}
+	for _, rule := range store.PasswordRules() {
+		if !strings.Contains(page, rule) {
+			t.Fatalf("setup page missing %q", rule)
+		}
+	}
+	if !strings.Contains(page, "Set the sysop password") || !strings.Contains(page, "Repeat the password") || !strings.Contains(page, `id="theme-toggle"`) || !strings.Contains(page, "Dark mode") {
+		t.Fatalf("setup page %s", page)
+	}
+	res, err = client.PostForm(base+"/setup", url.Values{"password": {"short"}, "repeat": {"short"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = readAll(t, res)
+	if res.StatusCode != http.StatusBadRequest || !strings.Contains(page, "at least 8") {
+		t.Fatalf("short %d %s", res.StatusCode, page)
+	}
+	res, err = client.PostForm(base+"/setup", url.Values{"password": {"test-password-1"}, "repeat": {"test-password-2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = readAll(t, res)
+	if res.StatusCode != http.StatusBadRequest || !strings.Contains(page, store.PasswordMatchRule()) {
+		t.Fatalf("mismatch %d %s", res.StatusCode, page)
+	}
+	has, err := st.HasPassword(context.Background())
+	if err != nil || has {
+		t.Fatalf("password stored early %v %v", has, err)
+	}
+	res, err = client.PostForm(base+"/setup", url.Values{"password": {"test-password-1"}, "repeat": {"test-password-1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, res)
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/bulletins" || !strings.Contains(res.Header.Get("Set-Cookie"), "Secure") {
+		t.Fatalf("save %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	res, err = client.Get(base + "/bulletins")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = readAll(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, "Start here") {
+		t.Fatalf("board %d %s", res.StatusCode, page)
+	}
+	other := trustClient(t, filepath.Join(st.Dir(), "tls", "cert.pem"))
+	res, err = other.PostForm(base+"/setup", url.Values{"password": {"replacement-1"}, "repeat": {"replacement-1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = readAll(t, res)
+	if res.StatusCode != http.StatusConflict || !strings.Contains(page, "already set") {
+		t.Fatalf("second %d %s", res.StatusCode, page)
+	}
+	ok, err := st.CheckPassword(context.Background(), "test-password-1")
+	if err != nil || !ok {
+		t.Fatalf("first password %v %v", ok, err)
+	}
+	ok, err = st.CheckPassword(context.Background(), "replacement-1")
+	if err != nil || ok {
+		t.Fatalf("replacement stored %v %v", ok, err)
+	}
+	res, err = other.Get(base + "/setup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, res)
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/login" {
+		t.Fatalf("setup after save %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	res, err = other.PostForm(base+"/login", url.Values{"password": {"test-password-1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, res)
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/bulletins" {
+		t.Fatalf("later login %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 }
 

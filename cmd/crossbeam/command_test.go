@@ -192,8 +192,8 @@ func TestBulletinSendWaitsUntilStopped(t *testing.T) {
 
 func TestSysopPassword(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "state")
-	stdout, stderr, code := captureIn(context.Background(), []string{"sysop", "password", "--state", dir}, strings.NewReader(strings.Repeat("a", 11)+"\n"+strings.Repeat("a", 11)+"\n"))
-	if code != 1 || !strings.Contains(stderr, "12") {
+	stdout, stderr, code := captureIn(context.Background(), []string{"sysop", "password", "--state", dir}, strings.NewReader(strings.Repeat("a", 7)+"\n"+strings.Repeat("a", 7)+"\n"))
+	if code != 1 || !strings.Contains(stderr, "8") {
 		t.Fatalf("short code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	stdout, stderr, code = captureIn(context.Background(), []string{"sysop", "password", "--state", dir}, strings.NewReader("  test-password-1  \r\n  test-password-1  \r\n"))
@@ -202,7 +202,7 @@ func TestSysopPassword(t *testing.T) {
 	}
 	mismatch := filepath.Join(t.TempDir(), "mismatch")
 	stdout, stderr, code = captureIn(context.Background(), []string{"sysop", "password", "--state", mismatch}, strings.NewReader("test-password-1\ntest-password-2\n"))
-	if code != 1 || !strings.Contains(stderr, "do not match") {
+	if code != 1 || !strings.Contains(stderr, "both boxes") {
 		t.Fatalf("mismatch code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	if _, err := os.Stat(mismatch); !os.IsNotExist(err) {
@@ -221,9 +221,9 @@ func TestSysopPassword(t *testing.T) {
 	if code != 2 || !strings.Contains(stderr, "sysop password") {
 		t.Fatalf("usage code=%d stderr=%q", code, stderr)
 	}
-	stdout, stderr, code = capture([]string{"serve", "--state", filepath.Join(t.TempDir(), "empty"), "--listen", "127.0.0.1:0"})
-	if code != 78 || !strings.Contains(stderr, "sysop password --state") {
-		t.Fatalf("no password code=%d stderr=%q", code, stderr)
+	stdout, stderr, code = capture([]string{"serve", "--state", filepath.Join(t.TempDir(), "missing"), "--listen", "not a listen"})
+	if code == 78 {
+		t.Fatalf("missing password exited 78: %s", stderr)
 	}
 	_, stderr, code = capture([]string{"serve", "--socket-mode", "0666"})
 	if code != 2 || !strings.Contains(stderr, "0600 or 0660") {
@@ -238,9 +238,124 @@ func TestSocketModeStaysOutOfTheStateDir(t *testing.T) {
 		t.Fatalf("inside code=%d stderr=%q", code, stderr)
 	}
 	outside := filepath.Join(t.TempDir(), "crossbeam.sock")
-	_, stderr, code = capture([]string{"serve", "--state", dir, "--listen", "127.0.0.1:0", "--socket", outside, "--socket-mode", "0660"})
-	if code != 78 || !strings.Contains(stderr, "sysop password") {
-		t.Fatalf("outside code=%d stderr=%q", code, stderr)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var out lockedBuffer
+	var errb lockedBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- run(ctx, []string{"serve", "--state", dir, "--listen", "127.0.0.1:0", "--socket", outside, "--socket-mode", "0660"}, strings.NewReader(""), &out, &errb)
+	}()
+	deadline := time.Now().Add(8 * time.Second)
+	for {
+		if strings.Contains(out.String(), "https://127.0.0.1:") && strings.Contains(out.String(), "set it there") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("serve without a password: %s %s", out.String(), errb.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	select {
+	case code = <-done:
+		if code != 0 {
+			t.Fatalf("serve exit %d %s", code, errb.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("serve did not stop")
+	}
+}
+
+func TestDefaultPortsWaitForCallsign(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	stdout, stderr, code := captureIn(context.Background(), []string{"sysop", "password", "--state", dir}, strings.NewReader("test-password-1\ntest-password-1\n"))
+	if code != 0 {
+		t.Fatalf("password %d %s %s", code, stdout, stderr)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var out lockedBuffer
+	var errb lockedBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- run(ctx, []string{"serve", "--state", dir, "--listen", "127.0.0.1:0"}, strings.NewReader(""), &out, &errb)
+	}()
+	deadline := time.Now().Add(8 * time.Second)
+	for {
+		if strings.Contains(out.String(), "telnet and forwarding wait until the callsign is saved") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("serve did not wait: %s %s", out.String(), errb.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if strings.Contains(out.String(), "\ntelnet 0.") || strings.Contains(out.String(), "\nfbb ") || strings.Contains(out.String(), "\nkiss ") {
+		t.Fatalf("ports opened before the callsign: %s", out.String())
+	}
+	cancel()
+	select {
+	case code = <-done:
+		if code != 0 {
+			t.Fatalf("serve exit %d %s", code, errb.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("serve did not stop")
+	}
+}
+
+func TestDefaultPortsOpenAfterCallsign(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	stdout, stderr, code := captureIn(context.Background(), []string{"sysop", "password", "--state", dir}, strings.NewReader("test-password-1\ntest-password-1\n"))
+	if code != 0 {
+		t.Fatalf("password %d %s %s", code, stdout, stderr)
+	}
+	if _, stderr, code = capture([]string{"settings", "set", "--state", dir, "station.callsign", "K5LEB"}); code != 0 {
+		t.Fatal(stderr)
+	}
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Settings(context.Background())
+	st.Close()
+	if err != nil || got["telnet.listen"] != "0.0.0.0:8010" || got["fbb.listen"] != "0.0.0.0:8011" || got["kiss.tnc"] != "127.0.0.1:8001" {
+		t.Fatalf("defaults %v %v", got, err)
+	}
+	// The flags bind ephemeral ports. The saved defaults stay 8010 and
+	// 8011. Binding those here would take the Direwolf ports, and 8011
+	// is already used by another program on some machines.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var out lockedBuffer
+	var errb lockedBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- run(ctx, []string{"serve", "--state", dir, "--listen", "127.0.0.1:0", "--telnet", "127.0.0.1:0", "--fbb", "127.0.0.1:0"}, strings.NewReader(""), &out, &errb)
+	}()
+	deadline := time.Now().Add(8 * time.Second)
+	for {
+		text := out.String()
+		if strings.Contains(text, "\ntelnet 127.0.0.1:") && strings.Contains(text, "\nfbb 127.0.0.1:") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("ports did not open: %s %s", text, errb.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !strings.Contains(out.String(), "kiss 127.0.0.1:8001") || strings.Contains(out.String(), "telnet and forwarding wait") {
+		t.Fatalf("banner %s", out.String())
+	}
+	cancel()
+	select {
+	case code = <-done:
+		if code != 0 {
+			t.Fatalf("serve exit %d %s", code, errb.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("serve did not stop")
 	}
 }
 
@@ -285,7 +400,7 @@ func TestConnectCommand(t *testing.T) {
 	var errb lockedBuffer
 	done := make(chan int, 1)
 	go func() {
-		done <- run(ctx, []string{"serve", "--state", dir, "--listen", "127.0.0.1:0", "--link", "127.0.0.1:0"}, strings.NewReader(""), &out, &errb)
+		done <- run(ctx, []string{"serve", "--state", dir, "--listen", "127.0.0.1:0", "--link", "127.0.0.1:0", "--telnet", "", "--fbb", ""}, strings.NewReader(""), &out, &errb)
 	}()
 	term := filepath.Join(dir, "terminal.sock")
 	deadline := time.Now().Add(8 * time.Second)
@@ -490,7 +605,7 @@ func TestBulletinCommand(t *testing.T) {
 	var errb lockedBuffer
 	done := make(chan int, 1)
 	go func() {
-		done <- run(ctx, []string{"serve", "--state", dir, "--listen", "127.0.0.1:0", "--link", "127.0.0.1:0"}, strings.NewReader(""), &out, &errb)
+		done <- run(ctx, []string{"serve", "--state", dir, "--listen", "127.0.0.1:0", "--link", "127.0.0.1:0", "--telnet", "", "--fbb", ""}, strings.NewReader(""), &out, &errb)
 	}()
 	term := filepath.Join(dir, "terminal.sock")
 	deadline := time.Now().Add(8 * time.Second)

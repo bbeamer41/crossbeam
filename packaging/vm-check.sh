@@ -118,7 +118,7 @@ write_files:
       link=$(/usr/sbin/runuser -u crossbeam -- /usr/bin/crossbeam settings get link.listen --state /var/lib/crossbeam | tr -d '\r\n')
       telnet=$(/usr/sbin/runuser -u crossbeam -- /usr/bin/crossbeam settings get telnet.listen --state /var/lib/crossbeam | tr -d '\r\n')
       fbb=$(/usr/sbin/runuser -u crossbeam -- /usr/bin/crossbeam settings get fbb.listen --state /var/lib/crossbeam | tr -d '\r\n')
-      if [ -n "$kiss$link$telnet$fbb" ]; then
+      if [ "$kiss" != "127.0.0.1:8001" ] || [ -n "$link" ] || [ "$telnet" != "0.0.0.0:8010" ] || [ "$fbb" != "0.0.0.0:8011" ]; then
         fail ports
       fi
       printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' | /usr/sbin/runuser -u crossbeam -- /usr/bin/crossbeam mcp --state /var/lib/crossbeam >/tmp/crossbeam-mcp.out 2>/tmp/crossbeam-mcp.err || fail mcp

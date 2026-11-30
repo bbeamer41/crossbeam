@@ -8,6 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} — {{.Station}}</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/theme.js"></script>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body class="kind-{{.Kind}}">
@@ -17,16 +18,18 @@
 <a class="brand" href="/">
 <img class="brand-mark" src="/mark.svg" width="152" height="148" alt="">
 <span class="brand-lockup">
-<span class="brand-full">Texas Packet Radio Society</span>
+<span class="brand-full">{{if .Callsign}}{{.Callsign}}{{else}}Texas Packet Radio Society{{end}}</span>
 <span class="brand-station">{{.Station}}</span>
 </span>
 </a>
+<button type="button" id="theme-toggle" class="theme-toggle" aria-pressed="true">Dark mode</button>
 {{if .Authed}}
 <nav aria-label="Primary">
 <ul>
 <li><a href="/settings"{{if eq .Kind "settings"}} aria-current="page"{{end}}>Settings</a></li>
 <li><a href="/compose"{{if eq .Kind "compose"}} aria-current="page"{{end}}>Compose</a></li>
 <li><a href="/bulletins"{{if or (eq .Kind "articles") (eq .Kind "bulletin")}} aria-current="page"{{end}}>Bulletins</a></li>
+<li><a href="/prompt"{{if eq .Kind "prompt"}} aria-current="page"{{end}}>Prompt</a></li>
 <li>
 <form method="post" action="/logout">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -49,6 +52,20 @@
 <button type="submit">Sign in</button>
 </form>
 {{end}}
+{{if eq .Kind "setup"}}
+<h1>Set the sysop password</h1>
+<p class="lede">This is the only login for the panel. There is no default. Anyone who can open this page can set the password, so save it before other people can reach this computer.</p>
+<ul class="rules">
+{{range .Rules}}<li>{{.}}</li>{{end}}
+</ul>
+<form method="post" action="/setup">
+<label for="password">Sysop password</label>
+<input id="password" name="password" type="password" autocomplete="new-password" required>
+<label for="repeat">Repeat the password</label>
+<input id="repeat" name="repeat" type="password" autocomplete="new-password" required>
+<button type="submit">Save password</button>
+</form>
+{{end}}
 {{if eq .Kind "settings"}}
 <h1>Settings</h1>
 {{if .Starting}}<p class="lede">Save your callsign first. An empty box leaves that part off, and the faint text is an example. The i beside a box explains it.</p>{{else}}<p class="lede">Every setting is on this page. An empty box leaves that part off, and the faint text is an example. The i beside a box explains it.</p>{{end}}
@@ -57,10 +74,10 @@
 <h2>Turn on the radio</h2>
 <ol>
 <li>Start Graywolf if port 8080 does not open. Set its password there. Add a modem channel at 1200 baud AFSK, choose the sound card and PTT, and leave the digipeater and the iGate off.</li>
-<li>Add a KISS interface in modem mode, listen on 127.0.0.1:6700, and turn on connected mode.</li>
-<li>On this page, set Modem address to 127.0.0.1:6700 and save. Restart Crossbeam. A transmission waits until the FCC lists both stations.</li>
+<li>Add a KISS interface in modem mode, listen on 127.0.0.1:8001, and turn on connected mode. On the AGW page, listen on 0.0.0.0:8000 and turn it on.</li>
+<li>Modem address is already 127.0.0.1:8001. Restart Crossbeam after that KISS port is open. A transmission waits until the FCC lists both stations.</li>
 </ol>
-<p class="help">Graywolf is installed and has no channel yet, so the radio stays quiet. The other radio boxes can stay empty.</p>
+{{if .RadioQuiet}}<p class="help">The modem address is saved. Nothing is listening there yet. Start Graywolf, open the KISS port, and reload this page.</p>{{else}}<p class="help">Graywolf is installed and has no channel yet, so the radio stays quiet. The other radio boxes can stay empty.</p>{{end}}
 </section>
 {{end}}
 <form method="post" action="/settings">
@@ -207,9 +224,9 @@
 <ol>
 <li>Open <a href="/settings">Settings</a> and save your callsign. That is the address of this station.</li>
 <li>Choose <a href="/compose">Compose</a> and save one bulletin.</li>
-<li>A caller who connects later types LIST, then READ and a number, then BYE.</li>
+<li>Open <a href="/prompt">Prompt</a> and type LIST, then READ and a number, then BYE. A caller types those same words.</li>
 </ol>
-<p class="help">The radio, the links, and the AI assistant stay off until you turn them on. The other settings can stay empty.</p>
+<p class="help">Telnet on port 8010, forwarding on port 8011, and TCP KISS on 127.0.0.1:8001 are already filled in. They open after you save the callsign and restart. Clear a box to turn that part off. The radio stays quiet until Graywolf is listening, and AGW on 0.0.0.0:8000 is turned on in Graywolf.</p>
 </section>
 {{end}}
 {{if .RadioNext}}
@@ -217,10 +234,10 @@
 <h2>Turn on the radio</h2>
 <ol>
 <li>Start Graywolf if port 8080 does not open. Set its password there. Add a modem channel at 1200 baud AFSK, choose the sound card and PTT, and leave the digipeater and the iGate off.</li>
-<li>Add a KISS interface in modem mode, listen on 127.0.0.1:6700, and turn on connected mode.</li>
-<li>Open <a href="/settings">Settings</a>, set Modem address to 127.0.0.1:6700, and save. Restart Crossbeam. A transmission waits until the FCC lists both stations.</li>
+<li>Add a KISS interface in modem mode, listen on 127.0.0.1:8001, and turn on connected mode. On the AGW page, listen on 0.0.0.0:8000 and turn it on.</li>
+<li>Modem address is already 127.0.0.1:8001. Restart Crossbeam after that KISS port is open. A transmission waits until the FCC lists both stations.</li>
 </ol>
-<p class="help">Graywolf is installed and has no channel yet, so the radio stays quiet. The other radio boxes can stay empty.</p>
+{{if .RadioQuiet}}<p class="help">The modem address is saved. Nothing is listening there yet. Start Graywolf, open the KISS port, and reload this page.</p>{{else}}<p class="help">Graywolf is installed and has no channel yet, so the radio stays quiet. The other radio boxes can stay empty.</p>{{end}}
 </section>
 {{end}}
 <p class="toolbar"><a class="button-link" href="/compose">New bulletin</a></p>
@@ -239,6 +256,27 @@
 <li class="empty-board">No bulletins yet.</li>
 {{end}}
 </ul>
+{{end}}
+{{if eq .Kind "prompt"}}
+<h1>Prompt</h1>
+<p class="lede">This is the prompt a connected station sees. The words are ?, LIST, READ, and BYE. It stays on this computer.</p>
+<section class="prompt-screen">
+<pre>{{.Transcript}}</pre>
+</section>
+{{if .PromptBye}}
+<p class="help">That station would be disconnected. This page stayed open.</p>
+<p class="toolbar"><a class="button-link" href="/prompt">Start again</a></p>
+{{else}}
+<form method="post" action="/prompt">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<textarea name="transcript" readonly hidden>{{.Transcript}}</textarea>
+<label for="prompt-line">Command</label>
+<div class="prompt-line">
+<input id="prompt-line" name="line" type="text" maxlength="236" autocomplete="off">
+<button type="submit">Send</button>
+</div>
+</form>
+{{end}}
 {{end}}
 {{if eq .Kind "bulletin"}}
 <p class="toolbar"><a href="/bulletins">All bulletins</a></p>

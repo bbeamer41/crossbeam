@@ -46,10 +46,19 @@ const (
 	KeyTelnetPeers    = "telnet.peers"
 	KeyFBBListen      = "fbb.listen"
 	KeyFBBPeers       = "fbb.peers"
-	KeyBulletinTo     = "bulletin.to"
-	KeyBulletinAt     = "bulletin.at"
-	KeyPages          = "nomad.pages"
-	KeyMesh           = "mesh.device"
+
+	// DefaultTelnetListen is the telnet port a Direwolf and LinBPQ
+	// bulletin board opens, on every IPv4 interface.
+	DefaultTelnetListen = "0.0.0.0:8010"
+	// DefaultFBBListen is the forwarding port beside that telnet port.
+	DefaultFBBListen = "0.0.0.0:8011"
+	// DefaultKiss is the TCP KISS port Direwolf opens on this computer.
+	// Crossbeam dials it. Graywolf has to listen there.
+	DefaultKiss   = "127.0.0.1:8001"
+	KeyBulletinTo = "bulletin.to"
+	KeyBulletinAt = "bulletin.at"
+	KeyPages      = "nomad.pages"
+	KeyMesh       = "mesh.device"
 )
 
 // Field is one setting. Label is the plain name on the panel. Example
@@ -87,13 +96,13 @@ var Schema = append([]Field{
 		Key:     KeyListen,
 		Label:   "Panel address",
 		Example: "192.168.1.20:8443",
-		Help:    "The address of this web page, written as host:port, such as 192.168.1.20:8443. Leave it empty and Crossbeam chooses a private network address on port 8443. A saved address is used the next time Crossbeam starts. This page keeps the address it already opened.",
+		Help:    "The address of this web page, written as host:port, such as 192.168.1.20:8443. Leave it empty and Crossbeam listens on every interface on port 8443. A saved address is used the next time Crossbeam starts. This page keeps the address it already opened.",
 		Kind:    KindListen,
 	},
 	{
 		Key:     KeyPublic,
 		Label:   "Public address",
-		Help:    "Allow this page to listen on a public internet address. Leave this off to keep the panel on your own network. The sysop password is still required, and the browser warns until the certificate is trusted.",
+		Help:    "Allow a saved panel address to be a public internet address. The default already listens on every interface. The sysop password is still required, and the browser warns until the certificate is trusted.",
 		Kind:    KindBool,
 		Default: "false",
 	},
@@ -116,9 +125,10 @@ var Schema = append([]Field{
 	{
 		Key:      KeyKiss,
 		Label:    "Modem address",
-		Example:  "127.0.0.1:6700",
-		Help:     "The address of the KISS modem, such as 127.0.0.1:6700 for a modem on this computer. Leave it empty to keep the radio off. Crossbeam sends 1200 baud packet to that modem. The modem turns the text into tones and keys the transmitter. The address is used the next time Crossbeam starts.",
+		Example:  DefaultKiss,
+		Help:     "The address of the TCP KISS modem. The default, 127.0.0.1:8001, is the KISS port used with Direwolf on this computer. Clear the box to keep the radio off. Crossbeam sends 1200 baud packet to that modem. The modem turns the text into tones and keys the transmitter. The address is used the next time Crossbeam starts, after the callsign is saved.",
 		Kind:     KindLine,
+		Default:  DefaultKiss,
 		MaxRunes: 256,
 	},
 	{
@@ -154,32 +164,34 @@ var Schema = append([]Field{
 	{
 		Key:      KeyTelnetListen,
 		Label:    "Telnet address",
-		Example:  "192.168.1.20:8770",
-		Help:     "The address for a keyboard session over telnet, written as host:port, such as 192.168.1.20:8770. Leave it empty to keep telnet off. The session is readable text, with no encryption. The address is used the next time Crossbeam starts.",
+		Example:  "0.0.0.0:8010",
+		Help:     "The address for a keyboard session over telnet, written as host:port. The default, 0.0.0.0:8010, listens on every IPv4 interface. That is the telnet port used with Direwolf. Clear the box to turn telnet off. The session is readable text, with no encryption. The address is used the next time Crossbeam starts, after the callsign is saved.",
 		Kind:     KindLine,
+		Default:  DefaultTelnetListen,
 		MaxRunes: 256,
 	},
 	{
 		Key:      KeyTelnetPeers,
 		Label:    "Telnet stations",
-		Example:  "W1AW-1@192.168.1.20:8770",
-		Help:     "Stations this node will call over telnet. Write each one as CALL@host:port, such as W1AW-1@192.168.1.20:8770. Anyone who can open the port can reach the keyboard prompt. Bulletin forwarding on telnet is accepted only from a station in this list. The list is read the next time Crossbeam starts.",
+		Example:  "W1AW-1@192.168.1.20:8010",
+		Help:     "Stations this node will call over telnet. Write each one as CALL@host:port, such as W1AW-1@192.168.1.20:8010. Anyone who can open the port can reach the keyboard prompt. Bulletin forwarding on telnet is accepted only from a station in this list. The list is read the next time Crossbeam starts.",
 		Kind:     KindLine,
 		MaxRunes: 2048,
 	},
 	{
 		Key:      KeyFBBListen,
 		Label:    "Forwarding address",
-		Example:  "192.168.1.20:6300",
-		Help:     "The address for bulletin forwarding over TCP, written as host:port, such as 192.168.1.20:6300. Leave it empty to keep this forwarding off. The session is the FBB bulletin exchange as readable text, without telnet commands. The address is used the next time Crossbeam starts.",
+		Example:  "0.0.0.0:8011",
+		Help:     "The address for bulletin forwarding over TCP, written as host:port. The default, 0.0.0.0:8011, listens on every IPv4 interface. That is the forwarding port used beside the Direwolf telnet port. Clear the box to turn forwarding off. The session is the FBB bulletin exchange as readable text, without telnet commands. The address is used the next time Crossbeam starts, after the callsign is saved.",
 		Kind:     KindLine,
+		Default:  DefaultFBBListen,
 		MaxRunes: 256,
 	},
 	{
 		Key:      KeyFBBPeers,
 		Label:    "Stations to forward to",
-		Example:  "W1AW-1@192.168.1.20:6300",
-		Help:     "Stations this node will forward bulletins to over TCP. Write each one as CALL@host:port, such as W1AW-1@192.168.1.20:6300. Crossbeam uses this list when the station is not already in the packet-link list. An incoming forward is accepted only from a station in this list. The list is read the next time Crossbeam starts.",
+		Example:  "W1AW-1@192.168.1.20:8011",
+		Help:     "Stations this node will forward bulletins to over TCP. Write each one as CALL@host:port, such as W1AW-1@192.168.1.20:8011. Crossbeam uses this list when the station is not already in the packet-link list. An incoming forward is accepted only from a station in this list. The list is read the next time Crossbeam starts.",
 		Kind:     KindLine,
 		MaxRunes: 2048,
 	},
@@ -440,17 +452,21 @@ func validateLink(out map[string]string) error {
 	}
 	out[KeyFBBListen] = fbbListen
 	call, callErr := ax25.Parse(out[KeyCallsign])
-	if out[KeyLinkListen] != "" && callErr != nil {
-		return fmt.Errorf("station.callsign must be an AX.25 callsign when link.listen is set")
-	}
-	if out[KeyKiss] != "" && callErr != nil {
-		return fmt.Errorf("station.callsign must be an AX.25 callsign when kiss.tnc is set")
-	}
-	if out[KeyTelnetListen] != "" && callErr != nil {
-		return fmt.Errorf("station.callsign must be an AX.25 callsign when telnet.listen is set")
-	}
-	if out[KeyFBBListen] != "" && callErr != nil {
-		return fmt.Errorf("station.callsign must be an AX.25 callsign when fbb.listen is set")
+	// An empty callsign is allowed so the panel can open before the
+	// operator types one. The packet ports stay closed until then.
+	if strings.TrimSpace(out[KeyCallsign]) != "" {
+		if out[KeyLinkListen] != "" && callErr != nil {
+			return fmt.Errorf("station.callsign must be an AX.25 callsign when link.listen is set")
+		}
+		if out[KeyKiss] != "" && callErr != nil {
+			return fmt.Errorf("station.callsign must be an AX.25 callsign when kiss.tnc is set")
+		}
+		if out[KeyTelnetListen] != "" && callErr != nil {
+			return fmt.Errorf("station.callsign must be an AX.25 callsign when telnet.listen is set")
+		}
+		if out[KeyFBBListen] != "" && callErr != nil {
+			return fmt.Errorf("station.callsign must be an AX.25 callsign when fbb.listen is set")
+		}
 	}
 	if callErr == nil {
 		if err := rejectSelf(call.String(), "link.peers", peers); err != nil {
