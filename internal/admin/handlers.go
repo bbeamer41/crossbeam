@@ -14,11 +14,13 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	"github.com/bbeamer41/crossbeam/internal/ai"
 	"github.com/bbeamer41/crossbeam/internal/article"
+	"github.com/bbeamer41/crossbeam/internal/devices"
 	"github.com/bbeamer41/crossbeam/internal/identity"
 	"github.com/bbeamer41/crossbeam/internal/radio"
 	"github.com/bbeamer41/crossbeam/internal/settings"
@@ -35,6 +37,26 @@ type app struct {
 	lim     *limiter
 	tmpl    *template.Template
 	radio   Radio
+	// ports lists the USB serial ports and detect probes them. Nil uses
+	// the devices package. Tests replace them.
+	ports  func() []devices.Port
+	detect func(context.Context, []devices.Port, devices.Options) ([]devices.Result, error)
+	// One Detect at a time, and a pause between runs.
+	detectMu   sync.Mutex
+	detectBusy bool
+	detectLast time.Time
+}
+
+// detectGap is the shortest time between two Detect runs.
+const detectGap = 10 * time.Second
+
+type deviceView struct {
+	Path   string
+	Label  string
+	Driver string
+	USBID  string
+	Guess  string
+	InUse  string
 }
 
 type optionView struct {
@@ -106,6 +128,12 @@ type page struct {
 	Rules []string
 	// Callsign replaces the society name in the header after it is saved.
 	Callsign string
+	// Devices are the USB serial ports on the settings page. Detected is
+	// the last Detect on this page, and DetectNote explains a refused one.
+	Devices    []deviceView
+	Detected   []devices.Result
+	DetectRan  bool
+	DetectNote string
 }
 
 func (a *app) handler(local bool) http.Handler {
@@ -175,6 +203,12 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request, local bool) {
 		a.identityPost(w, r, local)
 	case r.URL.Path == "/relay" && r.Method == http.MethodPost:
 		a.relayPost(w, r, local)
+	case r.URL.Path == "/devices/detect" && r.Method == http.MethodPost:
+		a.detectPost(w, r, local)
+	case r.URL.Path == "/api/devices" && r.Method == http.MethodGet:
+		a.devicesGet(w, r, local)
+	case r.URL.Path == "/api/devices/detect" && r.Method == http.MethodPost:
+		a.detectAPI(w, r, local)
 	case r.URL.Path == "/compose" && r.Method == http.MethodGet:
 		a.composeGet(w, r, local)
 	case r.URL.Path == "/compose" && r.Method == http.MethodPost:
@@ -584,6 +618,16 @@ func (a *app) logout(w http.ResponseWriter, r *http.Request, local, api bool) {
 }
 
 func (a *app) settingsPage(w http.ResponseWriter, r *http.Request, local bool, msg string) {
+	a.settingsPageWith(w, r, local, msg, nil)
+}
+
+// detectView is one Detect run shown on the settings page.
+type detectView struct {
+	results []devices.Result
+	note    string
+}
+
+func (a *app) settingsPageWith(w http.ResponseWriter, r *http.Request, local bool, msg string, detected *detectView) {
 	csrf, ok := a.requireSession(w, r, local)
 	if !ok {
 		return
@@ -612,7 +656,8 @@ func (a *app) settingsPage(w http.ResponseWriter, r *http.Request, local bool, m
 		msg = "The identity list could not be read."
 		status = http.StatusBadRequest
 	}
-	a.render(w, status, page{
+	ports := devices.Mark(a.listPorts(), current)
+	view := page{
 		Title:       "Settings",
 		Station:     stationName(current),
 		Authed:      true,
@@ -620,7 +665,8 @@ func (a *app) settingsPage(w http.ResponseWriter, r *http.Request, local bool, m
 		Error:       msg,
 		Kind:        "settings",
 		Version:     a.version,
-		Fields:      a.fieldViews(r.Context(), current),
+		Fields:      a.fieldViewsFor(r.Context(), current, ports),
+		Devices:     deviceViews(ports),
 		RadioStatus: note,
 		RadioOK:     radioOK,
 		URLWarning:  ai.URLWarning(current[settings.KeyAIURL], nil),
@@ -632,7 +678,13 @@ func (a *app) settingsPage(w http.ResponseWriter, r *http.Request, local bool, m
 		Grace:       grace,
 		Relays:      relays,
 		IDLog:       idlog,
-	})
+	}
+	if detected != nil {
+		view.DetectRan = true
+		view.Detected = detected.results
+		view.DetectNote = detected.note
+	}
+	a.render(w, status, view)
 }
 
 // identityPost pins, unpins, blocks, or unblocks from the Identities
@@ -1203,6 +1255,10 @@ func savedJSON(saved store.SavedArticle, packet, micron string) map[string]any {
 }
 
 func (a *app) fieldViews(ctx context.Context, current map[string]string) []fieldView {
+	return a.fieldViewsFor(ctx, current, devices.Mark(a.listPorts(), current))
+}
+
+func (a *app) fieldViewsFor(ctx context.Context, current map[string]string, ports []devices.Port) []fieldView {
 	out := make([]fieldView, 0, len(settings.Schema))
 	for _, field := range settings.Schema {
 		kind := "line"
@@ -1219,13 +1275,13 @@ func (a *app) fieldViews(ctx context.Context, current map[string]string) []field
 			Help:    field.Help,
 			Value:   current[field.Key],
 			Kind:    kind,
-			Options: radioOptions(ctx, field.Key, current),
+			Options: radioOptions(ctx, field.Key, current, ports),
 		})
 	}
 	return out
 }
 
-func radioOptions(ctx context.Context, key string, current map[string]string) []optionView {
+func radioOptions(ctx context.Context, key string, current map[string]string, ports []devices.Port) []optionView {
 	switch key {
 	case settings.KeyRadioModel:
 		opts := []optionView{{Value: "", Label: "Off"}}
@@ -1237,9 +1293,25 @@ func radioOptions(ctx context.Context, key string, current map[string]string) []
 		}
 		return ensureOption(opts, current[key], current[key])
 	case settings.KeyRadioDevice:
+		// Hamlib is given the stable by-id name, so a port without one
+		// is not offered.
 		opts := []optionView{{Value: "", Label: "None"}}
-		for _, device := range radio.Devices() {
-			opts = append(opts, optionView{Value: device, Label: deviceLabel(device)})
+		for _, p := range ports {
+			if p.ByID != "" {
+				opts = append(opts, optionView{Value: p.ByID, Label: devices.Describe(p)})
+			}
+		}
+		return ensureOption(opts, current[key], deviceLabel(current[key]))
+	case settings.KeyMesh:
+		// A saved /dev/ttyACM0 keeps its spelling when the same port also
+		// has a by-id name, so opening the page does not change it.
+		opts := []optionView{{Value: "", Label: "None"}}
+		for _, p := range ports {
+			value := p.Path
+			if devices.Matches(p, current[key]) {
+				value = current[key]
+			}
+			opts = append(opts, optionView{Value: value, Label: devices.Describe(p)})
 		}
 		return ensureOption(opts, current[key], deviceLabel(current[key]))
 	case settings.KeyAIBackend:

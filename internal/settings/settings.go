@@ -224,8 +224,7 @@ var Schema = append([]Field{
 	{
 		Key:      KeyMesh,
 		Label:    "Companion port",
-		Example:  "/dev/ttyACM0",
-		Help:     "The serial port of a MeshCore companion radio, such as /dev/ttyACM0. Leave it empty to keep MeshCore off. The radio stays in companion firmware. The station announces its callsign, and a MeshCore user messages it like any other contact. Crossbeam answers LIST and READ from the same bulletin list over a direct message. The port is used the next time Crossbeam starts.",
+		Help:     "The serial port of a MeshCore companion radio. Choose it from the list, or set a path such as /dev/ttyACM0 with crossbeam settings set. Leave it empty to keep MeshCore off. The radio stays in companion firmware. The station announces its callsign, and a MeshCore user messages it like any other contact. Crossbeam answers LIST and READ from the same bulletin list over a direct message. The port is used the next time Crossbeam starts.",
 		Kind:     KindLine,
 		MaxRunes: 256,
 	},

@@ -64,6 +64,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return cmdIdentity(ctx, args[1:], stdout, stderr)
 	case "relay":
 		return cmdRelay(ctx, args[1:], stdout, stderr)
+	case "devices":
+		return cmdDevices(ctx, args[1:], stdout, stderr)
 	default:
 		return unknown(args, stderr)
 	}
@@ -94,6 +96,7 @@ func printHelp(stdout io.Writer) {
 	fmt.Fprintln(stdout, "  crossbeam identity list|pin ID CALL|unpin CALL|ID|block CALL|ID [REASON]|unblock CALL|ID [--state DIR]")
 	fmt.Fprintln(stdout, "  crossbeam identity log [-n COUNT] [--state DIR]")
 	fmt.Fprintln(stdout, "  crossbeam relay list [-n COUNT]|approve N|reject N|kill N [--state DIR]")
+	fmt.Fprintln(stdout, "  crossbeam devices [--detect [--port PATH] [--model N]] [--state DIR | --socket PATH]")
 	fmt.Fprintln(stdout, "  crossbeam version")
 }
 

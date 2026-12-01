@@ -6,6 +6,8 @@ The articles stay in the same store as the packet prompt and the NomadNet pages.
 
 MeshCore stays off until `mesh.device` is set. The value is a companion port such as `/dev/ttyACM0`, `/dev/ttyUSB0`, or a stable name under `/dev/serial/by-id/`. Leave it empty to keep the radio off. The path is read when `crossbeam serve` starts.
 
+The Companion port list on the settings page shows the USB serial ports on this computer, with the maker and product and a guess such as `maybe nRF52840 board, such as a RAK4631`. A guess can be wrong. Detect asks each free port for a companion and shows the node name and firmware of one that answers. `crossbeam devices --detect` does the same from the command line. The probe and what it sends are in `docs/radio.md`.
+
 The radio has to be running companion firmware. Repeater firmware only forwards. Room-server firmware keeps its own chat history, and that history is not this bulletin list.
 
 ## Discovery

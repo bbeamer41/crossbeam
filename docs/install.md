@@ -144,7 +144,7 @@ crossbeam connect W1AW-1 --socket /run/crossbeam/terminal.sock
 
 A fresh install sets `kiss.tnc` to `127.0.0.1:8001`. Crossbeam dials that TCP KISS port. It does not modulate audio. Graywolf is already installed. Start it, give it a 1200 baud AFSK channel in modem mode, listen for KISS on `127.0.0.1:8001`, turn connected mode on, and leave its digipeater and iGate off. On Graywolf's AGW page, listen on `0.0.0.0:8000` and turn it on. Crossbeam does not open the AGW port. The FCC lookup of this station and the other station is advisory. It is logged and never keeps the radio quiet. The hour that turns Graywolf on is `docs/graywolf.md`. The KISS port itself is `docs/radio.md`.
 
-The package depends on `libhamlib-utils`. Plug the radio in, then choose its model, the USB port under `/dev/serial/by-id`, the frequency in MHz, and the mode. Saving those settings tunes the radio. An empty `radio.model` leaves the radio alone. Graywolf still sends the audio and keys the transmitter. The package adds the `crossbeam` user to the `dialout` group when that group exists. The group applies the next time the service starts.
+The package depends on `libhamlib-utils`. Plug the radio in, then choose its model, the USB port under `/dev/serial/by-id`, the frequency in MHz, and the mode. The USB devices section of the settings page, or `crossbeam devices`, shows which port is which. Saving those settings tunes the radio. An empty `radio.model` leaves the radio alone. Graywolf still sends the audio and keys the transmitter. The package adds the `crossbeam` user to the `dialout` group when that group exists. The group applies the next time the service starts.
 
 ```bash
 sudo -u crossbeam crossbeam settings set kiss.tnc 127.0.0.1:8001 --state /var/lib/crossbeam
@@ -189,7 +189,7 @@ Details are in `docs/pages.md`.
 
 ## MeshCore
 
-MeshCore stays off until `mesh.device` is a companion radio on `/dev/ttyACM`, `/dev/ttyUSB`, or `/dev/serial/by-id/`. The radio stays in companion firmware. The station announces its callsign, and a MeshCore user messages it like any other contact. A direct message can send `LIST` and `READ`, and the list is the same article store as the packet prompt and the NomadNet pages. A plain sentence gets a short reply in that thread. A channel message is ignored. The port is opened the next time the service starts. Details are in `docs/meshcore.md`.
+MeshCore stays off until `mesh.device` is a companion radio on `/dev/ttyACM`, `/dev/ttyUSB`, or `/dev/serial/by-id/`. `crossbeam devices` lists the USB serial ports, and `crossbeam devices --detect` finds the one with a companion on it. The radio stays in companion firmware. The station announces its callsign, and a MeshCore user messages it like any other contact. A direct message can send `LIST` and `READ`, and the list is the same article store as the packet prompt and the NomadNet pages. A plain sentence gets a short reply in that thread. A channel message is ignored. The port is opened the next time the service starts. Details are in `docs/meshcore.md`.
 
 ```bash
 sudo -u crossbeam crossbeam settings set mesh.device /dev/ttyACM0 --state /var/lib/crossbeam
