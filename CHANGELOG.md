@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.11.1 (2026-12-01)
 
 - `crossbeam devices` and a USB devices section on the settings page list the USB serial ports with the maker, product, kernel name, driver, USB ID, and the setting that uses each one. Listing reads `/dev` and `/sys` and opens nothing.
 - Each port can carry a guess, such as an Icom, Yaesu, Kenwood, Elecraft, or Xiegu radio, a CAT or PTT cable, a Digirig, or a MeshCore board such as a RAK4631, Heltec, or T-Beam. The guess is shown as "maybe" and can be wrong.
 - Companion port (`mesh.device`) is a list on the settings page, like the radio's USB port. A saved path stays as it was. `crossbeam settings set` still takes any valid path.
 - Detect, on the settings page or `crossbeam devices --detect`, asks the free ports what they are: a MeshCore companion query, or a Hamlib frequency read with a known model. It skips the ports in the settings and ports another program has open. It does not transmit. One run at a time, with a pause between runs. See `docs/radio.md`.
+- Stopping the station with systemd or Ctrl-C while it is still starting now exits 0, the same as a stop after startup.
 
 ## 0.11.0 (2026-12-01)
 

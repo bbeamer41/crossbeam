@@ -23,7 +23,7 @@ crossbeam settings set telnet.peers W1AW-1@192.168.1.21:8010 --state /var/lib/cr
 The remote prompt looks the same as an AX.25 session:
 
 ```text
-[CROSSBEAM-0.11.0-FHM$]
+[CROSSBEAM-0.11.1-FHM$]
 Crossbeam N0CALL
 N0CALL>
 ```
