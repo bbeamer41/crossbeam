@@ -85,4 +85,4 @@ Crossbeam dials `127.0.0.1:8001` and sends 1200 baud KISS. Another station can c
 crossbeam connect W1AW-1 --socket /run/crossbeam/terminal.sock
 ```
 
-Use the other station's callsign. A transmission goes out only when the FCC lists both stations as active amateur licenses. Until that check can be read, the radio stays quiet and the board on this computer still works. What the port ignores, including APRS, is in `docs/radio.md`.
+Use the other station's callsign. Crossbeam looks both stations up with the FCC in the background. That lookup is advisory: the log notes a call the FCC does not list, and the radio stays on. What the port ignores, including APRS, is in `docs/radio.md`.

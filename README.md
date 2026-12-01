@@ -65,7 +65,7 @@ sudo systemctl restart crossbeam
 
 That upgrade also installs Graywolf when it is not already installed. `sudo apt upgrade` also upgrades every other pending package. The package does not restart Crossbeam, so restart it yourself after that command.
 
-A fresh install is already set to these ports. The panel uses port 8443 on all network interfaces (`0.0.0.0`). Telnet uses `0.0.0.0:8010`. FBB-style TCP uses `0.0.0.0:8011`. TCP KISS uses `127.0.0.1:8001`. Those open after the callsign is saved and the service is restarted. Clear a box to turn that port off. AGW is Graywolf's port `0.0.0.0:8000`. Turn it on in Graywolf. The radio stays quiet until Graywolf has a channel and the FCC lists both stations.
+A fresh install is already set to these ports. The panel uses port 8443 on all network interfaces (`0.0.0.0`). Telnet uses `0.0.0.0:8010`. FBB-style TCP uses `0.0.0.0:8011`. TCP KISS uses `127.0.0.1:8001`. Those open after the callsign is saved and the service is restarted. Clear a box to turn that port off. AGW is Graywolf's port `0.0.0.0:8000`. Turn it on in Graywolf. The radio stays quiet until Graywolf has a channel. The FCC lookup is advisory and only logged.
 
 ## What you can add later
 
@@ -116,11 +116,11 @@ Compose shows the packet bulletin and the NomadNet page for one article before y
 | MCP | `crossbeam mcp` serves the store over standard input and output. It can preview an article and report the panel address. It does not open a network port. |
 | Radio dial | The settings page can choose a plugged-in radio and set its frequency and mode. Hamlib does that. Graywolf still sends the audio and keys the transmitter. |
 
-Crossbeam does not modulate audio, and it does not start NomadNet or Graywolf. The package installs Graywolf beside it. The radio stays quiet until the FCC lists both stations as active amateur licenses. 9600 baud is not a supported mode. The package installs `/usr/bin/crossbeam` and does not enable the Crossbeam service.
+Crossbeam does not modulate audio, and it does not start NomadNet or Graywolf. The package installs Graywolf beside it. The FCC license lookup is advisory: it is logged and never keeps the radio off the air. 9600 baud is not a supported mode. The package installs `/usr/bin/crossbeam` and does not enable the Crossbeam service.
 
 ## AI assistant
 
-A caller types `AI` and chats with Ollama, or with an OpenAI-compatible server such as Open WebUI. It is off until you turn `ai.enabled` on. By default only callers heard over the radio, whose licenses the FCC lists, may use it. Replies are short, plain text, paged for 1200 baud, filtered for Part 97, and logged for the control operator. `/EXIT` returns to the prompt. `BYE` disconnects.
+A caller types `AI` and chats with Ollama, or with an OpenAI-compatible server such as Open WebUI. It is off until you turn `ai.enabled` on. By default only callers heard over the radio, whose licenses the FCC lookup confirmed, may use it. Replies are short, plain text, paged for 1200 baud, filtered for Part 97, and logged for the control operator. `/EXIT` returns to the prompt. `BYE` disconnects.
 
 ```bash
 ollama pull llama3.2:3b

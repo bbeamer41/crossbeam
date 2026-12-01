@@ -8,7 +8,7 @@ The link is off until `link.listen` is set. Each node lists the stations it will
 
 A listed station is accepted only from the IP address in that list. While that session is open, the reply uses the UDP port the packet came from. The next call uses the port in `link.peers` again. A listed callsign from any other address is dropped, and that drop is logged. Any other caller is answered at the address it used and can use the prompt.
 
-Bulletin forwarding on AX/UDP is accepted only from a listed station. A station on the KISS port can forward only after the FCC lists that callsign as an active amateur license. The check is described in [radio.md](radio.md). A NET/ROM circuit does not accept a forward.
+Bulletin forwarding on AX/UDP is accepted only from a listed station. A station on the KISS port can forward only after the advisory FCC lookup confirms that callsign as an active amateur license. The lookup is described in [radio.md](radio.md). A NET/ROM circuit does not accept a forward.
 
 The log records the callsign and address of every session. A forward this station starts is logged on this station, including a failure to connect. Each accepted bulletin is logged with its id and author.
 

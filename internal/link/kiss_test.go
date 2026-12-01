@@ -5,6 +5,7 @@ package link
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"path/filepath"
@@ -260,156 +261,120 @@ func TestKissDialsAgain(t *testing.T) {
 	_ = node
 }
 
-func TestUnlicensedStationDoesNotTransmit(t *testing.T) {
-	ln := listenTCP(t)
-	got := acceptOne(t, ln)
-	node, err := Listen(Config{
-		Local: mustCall(t, "K5LEB"), Kiss: ln.Addr().String(),
-		KissRetry: time.Minute, T1: 150 * time.Millisecond, N2: 4,
-		License: func(context.Context, string) (bool, error) { return false, nil },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { node.Close() })
-	conn := waitConn(t, got, 2*time.Second)
-	defer conn.Close()
-	sabm := ax25.Frame{Dest: node.Local(), Src: mustCall(t, "N0CALL"), Command: true, Control: ax25.SABM | 0x10}
-	_, _ = conn.Write(kiss.Encode(kiss.CmdData, sabm.EncodeBody()))
-	dec := &kiss.Decoder{}
-	frames := readKissUntil(t, conn, dec, 500*time.Millisecond, func(all []kiss.Frame) bool {
-		return countCmd(all, kiss.CmdData) > 0
-	})
-	if countCmd(frames, kiss.CmdData) != 0 || countUA(frames) != 0 {
-		t.Fatalf("unlicensed frames %+v", frames)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	_, err = node.dialRadio(ctx, mustCall(t, "N0CALL"))
-	cancel()
-	if err == nil {
-		t.Fatal("dialed an unlicensed station")
-	}
-}
-
-func TestRadioCallIsTheLicenseWithoutSSID(t *testing.T) {
-	ln := listenTCP(t)
-	got := acceptOne(t, ln)
-	saw := make(chan string, 4)
-	node, err := Listen(Config{
-		Local: mustCall(t, "K5LEB-1"), Kiss: ln.Addr().String(),
-		KissRetry: 30 * time.Millisecond, T1: 150 * time.Millisecond, N2: 4,
-		License: func(_ context.Context, call string) (bool, error) {
-			select {
-			case saw <- call:
-			default:
+// The FCC lookup is advisory. A station the FCC does not list, or a
+// lookup that fails, still gets an answer on the radio.
+func TestUnlistedStationStaysOnTheAir(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		license func(context.Context, string) (bool, error)
+	}{
+		{"not active", func(context.Context, string) (bool, error) { return false, nil }},
+		{"lookup failed", func(context.Context, string) (bool, error) { return false, errors.New("403") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ln := listenTCP(t)
+			got := acceptOne(t, ln)
+			node, err := Listen(Config{
+				Local: mustCall(t, "K5LEB"), Kiss: ln.Addr().String(),
+				KissRetry: time.Minute, T1: 150 * time.Millisecond, N2: 4,
+				License: tc.license,
+			})
+			if err != nil {
+				t.Fatal(err)
 			}
-			return call == "K5LEB", nil
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { node.Close() })
-	conn := waitConn(t, got, 2*time.Second)
-	defer conn.Close()
-	select {
-	case call := <-saw:
-		if call != "K5LEB" {
-			t.Fatalf("checked %s", call)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("station was not checked")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	_, err = node.dialRadio(ctx, mustCall(t, "N0CALL-2"))
-	cancel()
-	if err == nil {
-		t.Fatal("dialed")
-	}
-	var remote string
-	select {
-	case remote = <-saw:
-	case <-time.After(time.Second):
-		t.Fatal("remote was not checked")
-	}
-	if remote != "N0CALL" {
-		t.Fatalf("remote %s", remote)
-	}
-	dec := &kiss.Decoder{}
-	frames := readKissUntil(t, conn, dec, 300*time.Millisecond, func(all []kiss.Frame) bool {
-		return countCmd(all, kiss.CmdData) > 0
-	})
-	if countCmd(frames, kiss.CmdData) != 0 {
-		t.Fatal("denied dial keyed the radio")
+			t.Cleanup(func() { node.Close() })
+			conn := waitConn(t, got, 2*time.Second)
+			defer conn.Close()
+			dec := &kiss.Decoder{}
+			_ = readKissUntil(t, conn, dec, 2*time.Second, func(all []kiss.Frame) bool {
+				return countCmd(all, kiss.CmdTXDelay) > 0
+			})
+			sabm := ax25.Frame{Dest: node.Local(), Src: mustCall(t, "EOC"), Command: true, Control: ax25.SABM | 0x10}
+			if _, err := conn.Write(kiss.Encode(kiss.CmdData, sabm.EncodeBody())); err != nil {
+				t.Fatal(err)
+			}
+			frames := readKissUntil(t, conn, dec, 2*time.Second, func(all []kiss.Frame) bool {
+				return countUA(all) > 0
+			})
+			if countUA(frames) == 0 {
+				t.Fatalf("advisory lookup kept the radio quiet %+v", frames)
+			}
+		})
 	}
 }
 
-func TestRadioApprovalEndsWithTheSession(t *testing.T) {
+func TestRadioLookupUsesTheBaseCallOnce(t *testing.T) {
 	var mu sync.Mutex
-	calls := 0
+	seen := map[string]int{}
+	node := &Node{
+		quit:     make(chan struct{}),
+		local:    mustCall(t, "K5LEB-1"),
+		kissAddr: "127.0.0.1:9",
+		license: func(_ context.Context, call string) (bool, error) {
+			mu.Lock()
+			seen[call]++
+			mu.Unlock()
+			return call == "W1AW", nil
+		},
+	}
+	t.Cleanup(func() { close(node.quit) })
+	for _, call := range []string{"N0CALL-2", "W1AW-1"} {
+		if !node.radioAdmit(call) {
+			t.Fatalf("%s was not admitted", call)
+		}
+	}
+	waitLookups(t, node)
+	for _, call := range []string{"N0CALL", "W1AW-3"} {
+		if !node.radioAdmit(call) {
+			t.Fatalf("%s was not admitted", call)
+		}
+	}
+	waitLookups(t, node)
+	mu.Lock()
+	if seen["N0CALL"] != 1 || seen["W1AW"] != 1 || len(seen) != 2 {
+		t.Fatalf("lookups %v", seen)
+	}
+	mu.Unlock()
+	if !node.radioLicensed("W1AW-7") || node.radioLicensed("N0CALL") || node.radioLicensed("K1JT") {
+		t.Fatal("advisory answers were not kept")
+	}
+	if !node.radioGranted("N0CALL-2") || node.radioGranted("not a call") {
+		t.Fatal("grant follows the callsign syntax only")
+	}
+}
+
+// ViaRadio is what the AI assistant reads. It stays true only for a radio
+// caller the advisory lookup found active.
+func TestViaRadioNeedsAConfirmedLicense(t *testing.T) {
 	node := &Node{
 		quit:     make(chan struct{}),
 		local:    mustCall(t, "K5LEB"),
 		kissAddr: "127.0.0.1:9",
-		license: func(context.Context, string) (bool, error) {
-			mu.Lock()
-			calls++
-			mu.Unlock()
-			return true, nil
+		license: func(_ context.Context, call string) (bool, error) {
+			if call == "W1AW" {
+				return true, nil
+			}
+			return false, errors.New("fcc down")
 		},
 	}
-	if node.radioAdmit("W1AW-1") {
-		t.Fatal("admitted before the check")
+	t.Cleanup(func() { close(node.quit) })
+	good := node.gateStream(mustCall(t, "W1AW-1"), nopRWC{}).(*sessionGate)
+	bad := node.gateStream(mustCall(t, "N0CALL"), nopRWC{}).(*sessionGate)
+	if good.ViaRadio() || bad.ViaRadio() || good.ForwardAllowed() {
+		t.Fatal("radio caller counted before any lookup")
 	}
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		node.radioMu.Lock()
-		_, ok := node.radioAllow["W1AW"]
-		node.radioMu.Unlock()
-		if ok {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
+	node.radioAdmit("W1AW-1")
+	node.radioAdmit("N0CALL")
+	waitLookups(t, node)
+	if !good.ViaRadio() || !good.ForwardAllowed() {
+		t.Fatal("confirmed caller was not marked")
 	}
-	if !node.radioAdmit("W1AW") {
-		t.Fatal("retry was not approved")
+	if bad.ViaRadio() || bad.ForwardAllowed() {
+		t.Fatal("failed lookup counted as a license")
 	}
-	mu.Lock()
-	if calls != 1 {
-		t.Fatalf("checks %d", calls)
-	}
-	mu.Unlock()
-	node.mu.Lock()
-	node.trackRadio(mustCall(t, "W1AW-1"), true)
-	node.mu.Unlock()
-	if !node.radioAdmit("W1AW-1") {
-		t.Fatal("open session asked again")
-	}
-	mu.Lock()
-	if calls != 1 {
-		t.Fatalf("session checks %d", calls)
-	}
-	mu.Unlock()
-	node.mu.Lock()
-	node.trackRadio(mustCall(t, "W1AW-1"), false)
-	node.mu.Unlock()
-	if node.radioAdmit("W1AW") {
-		t.Fatal("ended session kept the approval")
-	}
-	deadline = time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		mu.Lock()
-		got := calls
-		mu.Unlock()
-		if got >= 2 {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatal("the next session was not checked")
 }
 
-func TestConnectedFrameNeedsAGrant(t *testing.T) {
+func TestConnectedFrameNeedsAReadyRadio(t *testing.T) {
 	left, right := net.Pipe()
 	t.Cleanup(func() {
 		_ = left.Close()
@@ -422,32 +387,25 @@ func TestConnectedFrameNeedsAGrant(t *testing.T) {
 		peers:    map[string]*net.UDPAddr{"N0CALL": {IP: net.ParseIP("127.0.0.1"), Port: 10093}},
 	}
 	node.setKissConn(left)
+	remote := mustCall(t, "N0CALL")
+	frame := ax25.Frame{Dest: remote, Src: node.local, Command: true, Control: ax25.SABM | 0x10}
+	// A listed station stays on UDP.
+	quiet := make(chan []kiss.Frame, 1)
+	go func() { quiet <- readPipe(right, 80*time.Millisecond) }()
 	node.radioMu.Lock()
 	node.radioReady = true
 	node.radioDecided = true
 	node.radioMu.Unlock()
-	remote := mustCall(t, "N0CALL")
-	frame := ax25.Frame{Dest: remote, Src: node.local, Command: true, Control: ax25.SABM | 0x10}
-	// A listed station stays on UDP, including after that route is removed.
-	quiet := make(chan []kiss.Frame, 1)
-	go func() { quiet <- readPipe(right, 80*time.Millisecond) }()
-	node.transmit(remote, frame)
-	delete(node.peers, remote.String())
 	node.transmit(remote, frame)
 	if frames := <-quiet; len(frames) != 0 {
-		t.Fatalf("ungranted %+v", frames)
+		t.Fatalf("listed station keyed the radio %+v", frames)
 	}
-	node.radioMu.Lock()
-	node.radioAllow = map[string]time.Time{"N0CALL": time.Now().Add(time.Minute)}
-	node.radioMu.Unlock()
-	if !node.radioGranted("N0CALL-2") {
-		t.Fatal("ssid was treated as another license")
-	}
+	delete(node.peers, remote.String())
 	got := make(chan []kiss.Frame, 1)
 	go func() { got <- readPipe(right, time.Second) }()
 	node.transmit(remote, frame)
 	if frames := <-got; countCmd(frames, kiss.CmdData) != 1 {
-		t.Fatalf("granted %+v", frames)
+		t.Fatalf("unlisted station %+v", frames)
 	}
 	node.radioMu.Lock()
 	node.radioReady = false
@@ -456,35 +414,30 @@ func TestConnectedFrameNeedsAGrant(t *testing.T) {
 	go func() { quiet <- readPipe(right, 80*time.Millisecond) }()
 	node.transmit(remote, frame)
 	if frames := <-quiet; len(frames) != 0 {
-		t.Fatalf("own license was down %+v", frames)
+		t.Fatalf("radio was not ready %+v", frames)
 	}
 }
 
-func TestFailedCheckDropsAStaleApproval(t *testing.T) {
-	node := &Node{
-		quit:     make(chan struct{}),
-		local:    mustCall(t, "K5LEB"),
-		kissAddr: "127.0.0.1:9",
-		license: func(context.Context, string) (bool, error) {
-			return false, nil
-		},
+func waitLookups(t *testing.T, node *Node) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		node.radioMu.Lock()
+		busy := len(node.radioJobs)
+		node.radioMu.Unlock()
+		if busy == 0 {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
-	node.radioMu.Lock()
-	node.radioAllow = map[string]time.Time{"N0CALL": time.Now().Add(time.Minute)}
-	node.radioMu.Unlock()
-	job := node.startRadio("N0CALL", false)
-	if job == nil {
-		t.Fatal("check did not start")
-	}
-	select {
-	case <-job.done:
-	case <-time.After(time.Second):
-		t.Fatal("check hung")
-	}
-	if node.radioGranted("N0CALL") {
-		t.Fatal("failed check left the approval")
-	}
+	t.Fatal("lookups did not finish")
 }
+
+type nopRWC struct{}
+
+func (nopRWC) Read([]byte) (int, error)    { return 0, io.EOF }
+func (nopRWC) Write(p []byte) (int, error) { return len(p), nil }
+func (nopRWC) Close() error                { return nil }
 
 func readPipe(conn net.Conn, d time.Duration) []kiss.Frame {
 	_ = conn.SetReadDeadline(time.Now().Add(d))

@@ -8,25 +8,32 @@ import (
 	"log"
 	"strings"
 	"time"
-
-	"github.com/bbeamer41/crossbeam/internal/ax25"
 )
 
 const (
-	// radioDenyFor is how long a failed check is reused so a retry does
-	// not ask the FCC again for the same callsign.
-	radioDenyFor = time.Minute
-	// radioAllowFor is how long a passed check waits for the AX.25
-	// session to open. The open session keeps that approval until it ends.
-	radioAllowFor = 2 * time.Minute
+	// radioKnownFor is how long a completed FCC answer is reused before
+	// the same callsign is looked up again.
+	radioKnownFor = time.Hour
+	// radioRetryFor is how long a failed lookup waits before the next try.
+	radioRetryFor = 10 * time.Minute
 	radioBusyMax  = 4
 	radioMapMax   = 64
 )
 
-// radioJob is one license check shared by every frame for that callsign.
+// The FCC lookup is advisory. A failed download, an inactive record, or a
+// tactical call the FCC does not list never keeps the radio off the air.
+// The control operator sees the result in the log. A confirmed license is
+// still what lets an unlisted radio caller use the AI assistant.
+
+// radioJob is one advisory lookup shared by every frame for that callsign.
 type radioJob struct {
 	done chan struct{}
-	ok   bool
+}
+
+// radioResult is a remembered advisory answer for one base callsign.
+type radioResult struct {
+	active bool
+	until  time.Time
 }
 
 func (n *Node) kissLife() (context.Context, context.CancelFunc) {
@@ -41,7 +48,7 @@ func (n *Node) kissLife() (context.Context, context.CancelFunc) {
 	return ctx, cancel
 }
 
-// beginRadio starts a new approval for this TNC connection.
+// beginRadio starts a new TNC connection.
 func (n *Node) beginRadio() int {
 	n.radioMu.Lock()
 	defer n.radioMu.Unlock()
@@ -59,68 +66,22 @@ func (n *Node) wakeRadioLocked() {
 	}
 }
 
-// approveSelf checks this station once per TNC connection. The kiss loop
-// waits for it before reading connected frames. A denial closes the TNC
-// so the next attempt waits out the quiet period.
+// approveSelf opens this TNC connection for connected frames right away
+// and asks the FCC about this station in the background, for the log.
 func (n *Node) approveSelf(gen int) {
-	base := n.local.Call
-	if n.selfCached(base) {
-		n.finishSelf(gen, true)
-		return
-	}
-	job := n.startRadio(base, true)
-	if job == nil {
-		n.finishSelf(gen, false)
-		return
-	}
-	select {
-	case <-job.done:
-	case <-n.quit:
-		return
-	}
-	n.finishSelf(gen, job.ok)
+	n.finishSelf(gen, true)
+	n.adviseLicense(n.local.Call, true)
 }
 
 func (n *Node) finishSelf(gen int, ok bool) {
 	n.radioMu.Lock()
+	defer n.radioMu.Unlock()
 	if gen != n.radioGen {
-		n.radioMu.Unlock()
 		return
 	}
 	n.radioDecided = true
 	n.radioReady = ok
 	n.wakeRadioLocked()
-	n.radioMu.Unlock()
-	if ok || !n.alive() {
-		return
-	}
-	// kissConn belongs to kissMu. Close writes it under that lock, so
-	// this read has to wait until radioMu is released.
-	n.kissMu.Lock()
-	conn := n.kissConn
-	n.kissMu.Unlock()
-	if conn == nil {
-		return
-	}
-	n.clearKissConn(conn)
-	_ = conn.Close()
-}
-
-func (n *Node) selfCached(call string) bool {
-	n.radioMu.Lock()
-	defer n.radioMu.Unlock()
-	return n.radioSelfCall == call && time.Now().Before(n.radioSelfUntil)
-}
-
-func (n *Node) selfQuiet() time.Duration {
-	n.radioMu.Lock()
-	until := n.radioDeny[n.local.Call]
-	n.radioMu.Unlock()
-	d := time.Until(until)
-	if d < 0 {
-		return 0
-	}
-	return d
 }
 
 func (n *Node) radioUp() bool {
@@ -131,23 +92,13 @@ func (n *Node) radioUp() bool {
 }
 
 // radioGranted reports whether a connected frame may be addressed to call.
-// An open radio session or a recent approval both count. The SSID is not
-// a separate license.
+// Any AX.25 callsign may be. The FCC answer is advisory.
 func (n *Node) radioGranted(call string) bool {
-	base, ok := baseCall(call)
-	if !ok {
-		return false
-	}
-	n.radioMu.Lock()
-	defer n.radioMu.Unlock()
-	if n.radioOpen[base] > 0 {
-		return true
-	}
-	until, ok := n.radioAllow[base]
-	return ok && time.Now().Before(until)
+	_, ok := baseCall(call)
+	return ok
 }
 
-// waitRadio blocks until this TNC connection has a license decision.
+// waitRadio blocks until this TNC connection is ready for connected frames.
 func (n *Node) waitRadio(ctx context.Context) bool {
 	for {
 		n.radioMu.Lock()
@@ -173,71 +124,47 @@ func (n *Node) waitRadio(ctx context.Context) bool {
 }
 
 // radioAdmit reports whether an inbound connected frame may be delivered.
-// It does not wait on the FCC. A frame that still needs a check is dropped
-// so the TNC is not keyed for a UA or a DM.
+// It does not wait on the FCC. The caller is looked up in the background.
 func (n *Node) radioAdmit(call string) bool {
 	base, ok := baseCall(call)
 	if !ok {
 		return false
 	}
-	n.radioMu.Lock()
-	now := time.Now()
-	open := n.radioOpen[base] > 0
-	allowed := false
-	if until, ok := n.radioAllow[base]; ok && now.Before(until) {
-		allowed = true
-	}
-	denied := false
-	if until, ok := n.radioDeny[base]; ok && now.Before(until) {
-		denied = true
-	}
-	n.radioMu.Unlock()
-	if open || allowed {
-		return true
-	}
-	if denied {
-		return false
-	}
-	n.startRadio(base, false)
-	return false
+	n.adviseLicense(base, false)
+	return true
 }
 
-// approveRadio waits for one outbound approval.
-func (n *Node) approveRadio(ctx context.Context, call string) bool {
+// approveRadio allows one outbound radio call and looks the callsign up
+// in the background.
+func (n *Node) approveRadio(_ context.Context, call string) bool {
+	base, ok := baseCall(call)
+	if !ok {
+		return false
+	}
+	n.adviseLicense(base, false)
+	return true
+}
+
+// radioLicensed reports whether the last advisory lookup for call found an
+// active FCC amateur license. It does not wait and does not start a lookup.
+func (n *Node) radioLicensed(call string) bool {
 	base, ok := baseCall(call)
 	if !ok {
 		return false
 	}
 	n.radioMu.Lock()
-	now := time.Now()
-	if n.radioOpen[base] > 0 {
-		n.radioMu.Unlock()
-		return true
-	}
-	if until, ok := n.radioAllow[base]; ok && now.Before(until) {
-		n.radioMu.Unlock()
-		return true
-	}
-	if until, ok := n.radioDeny[base]; ok && now.Before(until) {
-		n.radioMu.Unlock()
-		return false
-	}
-	n.radioMu.Unlock()
-	job := n.startRadio(base, false)
-	if job == nil {
-		return false
-	}
-	select {
-	case <-job.done:
-		return job.ok
-	case <-ctx.Done():
-		return false
-	case <-n.quit:
-		return false
-	}
+	defer n.radioMu.Unlock()
+	got, ok := n.radioKnown[base]
+	return ok && got.active
 }
 
-func (n *Node) startRadio(base string, self bool) *radioJob {
+// adviseLicense starts one background lookup for base unless an answer is
+// still fresh, a lookup is running, or too many are running. It returns the
+// running job, or nil when no lookup was started.
+func (n *Node) adviseLicense(base string, self bool) *radioJob {
+	if n.license == nil {
+		return nil
+	}
 	base, ok := baseCall(base)
 	if !ok {
 		return nil
@@ -246,6 +173,9 @@ func (n *Node) startRadio(base string, self bool) *radioJob {
 	defer n.radioMu.Unlock()
 	if job := n.radioJobs[base]; job != nil {
 		return job
+	}
+	if got, ok := n.radioKnown[base]; ok && time.Now().Before(got.until) {
+		return nil
 	}
 	if !self && n.radioBusy >= radioBusyMax {
 		return nil
@@ -272,34 +202,21 @@ func (n *Node) finishRadio(base string, self bool, job *radioJob) {
 		case <-ctx.Done():
 		}
 	}()
-	ok := false
-	failed := false
-	if n.license == nil {
-		failed = true
-	} else {
-		var err error
-		ok, err = n.license(ctx, base)
-		if err != nil || ctx.Err() != nil {
-			ok = false
-			failed = ctx.Err() == nil
-		}
-	}
+	ok, err := n.license(ctx, base)
+	cancelled := ctx.Err() != nil
+	failed := err != nil
 	n.radioMu.Lock()
-	now := time.Now()
-	if !ok && ctx.Err() == nil {
-		delete(n.radioAllow, base)
-		n.rememberLocked(&n.radioDeny, base, now.Add(radioDenyFor))
-		n.noteRadioLocked(base, failed, now)
-	} else if ok {
-		delete(n.radioDeny, base)
-		if self {
-			n.radioSelfCall = base
-			n.radioSelfUntil = now.Add(radioDenyFor)
-		} else {
-			n.rememberLocked(&n.radioAllow, base, now.Add(radioAllowFor))
+	if !cancelled {
+		now := time.Now()
+		until := now.Add(radioKnownFor)
+		if failed {
+			until = now.Add(radioRetryFor)
+		}
+		n.rememberLocked(base, radioResult{active: ok && !failed, until: until})
+		if failed || !ok {
+			noteRadio(base, failed)
 		}
 	}
-	job.ok = ok
 	delete(n.radioJobs, base)
 	if !self && n.radioBusy > 0 {
 		n.radioBusy--
@@ -308,78 +225,28 @@ func (n *Node) finishRadio(base string, self bool, job *radioJob) {
 	close(job.done)
 }
 
-func (n *Node) rememberLocked(m *map[string]time.Time, key string, until time.Time) {
-	if *m == nil {
-		*m = map[string]time.Time{}
+func (n *Node) rememberLocked(key string, got radioResult) {
+	if n.radioKnown == nil {
+		n.radioKnown = map[string]radioResult{}
 	}
-	if len(*m) >= radioMapMax {
-		for old := range *m {
-			delete(*m, old)
+	if _, ok := n.radioKnown[key]; !ok && len(n.radioKnown) >= radioMapMax {
+		for old := range n.radioKnown {
+			delete(n.radioKnown, old)
 			break
 		}
 	}
-	(*m)[key] = until
+	n.radioKnown[key] = got
 }
 
-func (n *Node) noteRadioLocked(call string, failed bool, now time.Time) {
-	if n.radioNote == nil {
-		n.radioNote = map[string]time.Time{}
-	}
-	if prev, ok := n.radioNote[call]; ok && now.Sub(prev) < radioDenyFor {
-		return
-	}
-	if len(n.radioNote) >= radioMapMax {
-		n.radioNote = map[string]time.Time{}
-	}
-	n.radioNote[call] = now
-	text := "was not confirmed for the radio"
+// noteRadio logs an advisory answer. A failed lookup and a completed
+// "not active" answer read differently so the operator can tell them apart.
+func noteRadio(call string, failed bool) {
+	text := "is not listed by the FCC as an active amateur license (advisory; the radio stays on)"
 	if failed {
-		text = "could not be checked for the radio"
+		text = "was not checked because the FCC could not be read (advisory; the radio stays on)"
 	}
 	// The callsign is the on-air address. The licensee name stays out.
 	log.Printf("crossbeam: %s %s", call, text)
-}
-
-// trackRadio remembers a radio session so the next frame of that session
-// does not ask the FCC again. The next session, after this one ends, does.
-func (n *Node) trackRadio(remote ax25.Address, on bool) {
-	if on && (n.kissAddr == "" || n.lookupAddr(remote) != nil) {
-		return
-	}
-	if !on && n.kissAddr == "" {
-		return
-	}
-	base, ok := baseCall(remote.Call)
-	if !ok {
-		return
-	}
-	n.radioMu.Lock()
-	defer n.radioMu.Unlock()
-	key := remote.String()
-	if n.radioSess == nil {
-		n.radioSess = map[string]int{}
-	}
-	if on {
-		n.radioSess[key]++
-		if n.radioOpen == nil {
-			n.radioOpen = map[string]int{}
-		}
-		n.radioOpen[base]++
-		return
-	}
-	if n.radioSess[key] == 0 {
-		return
-	}
-	n.radioSess[key]--
-	if n.radioSess[key] == 0 {
-		delete(n.radioSess, key)
-	}
-	if n.radioOpen[base] <= 1 {
-		delete(n.radioOpen, base)
-		delete(n.radioAllow, base)
-		return
-	}
-	n.radioOpen[base]--
 }
 
 func baseCall(call string) (string, bool) {
