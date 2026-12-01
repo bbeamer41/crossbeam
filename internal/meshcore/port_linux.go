@@ -6,11 +6,13 @@
 package meshcore
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -113,4 +115,68 @@ func openErr(err error) error {
 		return ErrBusy
 	}
 	return ErrDown
+}
+
+// ProbePort opens path the way Open does, without blocking on a lock,
+// and asks whether a companion radio is there. It sends only app-start
+// and device-query, which do not transmit. On a ttyUSB bridge it drops
+// RTS and DTR right after the open, since those lines can key a radio
+// interface. The port is closed before it returns. The error is ErrQuiet,
+// ErrBusy, ErrDenied, or ErrDown.
+func ProbePort(ctx context.Context, path string) (Companion, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return Companion{}, err
+	}
+	f, err := os.OpenFile(path, os.O_RDWR|syscall.O_NOCTTY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return Companion{}, openErr(err)
+	}
+	defer f.Close()
+	raw, err := f.SyscallConn()
+	if err != nil {
+		return Companion{}, ErrDown
+	}
+	var setupErr error
+	if err := raw.Control(func(fd uintptr) {
+		setupErr = probeSetup(path, int(fd))
+	}); err != nil {
+		return Companion{}, ErrDown
+	}
+	if setupErr != nil {
+		return Companion{}, openErr(setupErr)
+	}
+	stop := context.AfterFunc(ctx, func() { _ = f.SetDeadline(time.Now()) })
+	defer stop()
+	info, err := probe(ctx, f)
+	if err != nil && ctx.Err() != nil {
+		return Companion{}, ctx.Err()
+	}
+	return info, err
+}
+
+func probeSetup(path string, fd int) error {
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		return err
+	}
+	if st.Mode&unix.S_IFMT == unix.S_IFCHR && unix.Major(st.Rdev) == 188 {
+		lowerLines(fd)
+	}
+	if err := raw(path, fd); err != nil {
+		return err
+	}
+	if st.Mode&unix.S_IFMT == unix.S_IFCHR && unix.Major(st.Rdev) == 188 {
+		lowerLines(fd)
+	}
+	return nil
+}
+
+// lowerLines clears RTS and DTR together. A ttyACM board is left alone,
+// since its firmware can wait for DTR before it answers.
+func lowerLines(fd int) {
+	bits := unix.TIOCM_RTS | unix.TIOCM_DTR
+	_ = unix.IoctlSetPointerInt(fd, unix.TIOCMBIC, bits)
 }

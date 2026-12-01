@@ -127,6 +127,27 @@
 {{end}}
 <button type="submit">Save settings</button>
 </form>
+<section class="senders" id="devices">
+<h2 class="group">USB devices</h2>
+<p class="help">The USB serial ports plugged into this computer. The maker and product come from the device. A "maybe" is a guess from the USB IDs and can be wrong. Listing a port does not open it. Detect asks each port that no setting uses: a MeshCore companion query, or a Hamlib frequency read when the port looks like a radio and its model is known. Neither one transmits. See docs/radio.md.</p>
+{{if not .Devices}}<p class="help">No USB serial ports are plugged in.</p>{{end}}
+{{range .Devices}}
+<div class="sender">
+<p><strong>{{.Label}}</strong>{{if .InUse}} <span class="card-meta">in use as {{.InUse}}</span>{{end}}</p>
+<p class="card-meta">{{.Path}}{{if .Driver}}, driver {{.Driver}}{{end}}{{if .USBID}}, USB {{.USBID}}{{end}}{{if .Guess}}, maybe {{.Guess}}{{end}}</p>
+</div>
+{{end}}
+<form class="sender" method="post" action="/devices/detect">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="actions"><button type="submit" class="quiet">Detect</button></div>
+</form>
+{{if .DetectRan}}
+<h3>Detect</h3>
+{{if .DetectNote}}<p class="error" role="status">{{.DetectNote}}</p>{{end}}
+{{if and (not .DetectNote) (not .Detected)}}<p class="help">No ports to ask.</p>{{end}}
+{{range .Detected}}<p><strong>{{.Status}}</strong> {{.Label}} <span class="card-meta">{{.Detail}}</span></p>{{end}}
+{{end}}
+</section>
 <section class="senders" id="identities">
 <h2 class="group">Identities</h2>
 <p class="help">A MeshCore or Reticulum user sends CALL and a callsign to pin it to their identity. One identity has one callsign, and a callsign is pinned once per network. A pinned identity may use the AI assistant and post through this station. A blocked callsign or identity gets no reply. The FCC tag is advisory. See docs/identity.md.</p>

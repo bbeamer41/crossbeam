@@ -92,7 +92,7 @@ The settings page lists the radios reported by `rigctl -l`. Hamlib dummy radios 
 
 The USB port of the radio. Choose the stable name from the list. That name lives under /dev/serial/by-id and still matches after a reboot. Required when a radio is selected.
 
-The name is the stable USB name, such as `/dev/serial/by-id/usb-Icom_Inc._IC-7300_02001234-if00`. A bare name is stored with the `/dev/serial/by-id/` prefix. The service can open USB serial ports. Disks and other hardware stay closed.
+The name is the stable USB name, such as `/dev/serial/by-id/usb-Icom_Inc._IC-7300_02001234-if00`. A bare name is stored with the `/dev/serial/by-id/` prefix. The service can open USB serial ports. Disks and other hardware stay closed. The list shows the maker and product, the kernel name, a guess at the device, and the setting that already uses a port. A port without a `/dev/serial/by-id` name is not listed here. `crossbeam devices` prints the same list. Detect is described in `docs/radio.md`.
 
 ## radio.frequency
 
@@ -160,9 +160,9 @@ The directory must already exist. An empty value leaves every article in the sto
 
 ## mesh.device
 
-The serial port of a MeshCore companion radio, such as /dev/ttyACM0. Leave it empty to keep MeshCore off. The radio stays in companion firmware. The station announces its callsign, and a MeshCore user messages it like any other contact. Crossbeam answers LIST and READ from the same bulletin list over a direct message. The port is used the next time Crossbeam starts.
+The serial port of a MeshCore companion radio. Choose it from the list, or set a path such as /dev/ttyACM0 with crossbeam settings set. Leave it empty to keep MeshCore off. The radio stays in companion firmware. The station announces its callsign, and a MeshCore user messages it like any other contact. Crossbeam answers LIST and READ from the same bulletin list over a direct message. The port is used the next time Crossbeam starts.
 
-The path is `/dev/ttyACM` or `/dev/ttyUSB` followed by a number, or a name under `/dev/serial/by-id/`. A relative path, a parent directory, and any other device name are rejected. An empty value leaves MeshCore off. The service opens the port the next time it starts. The commands and the cable are described in `docs/meshcore.md`.
+The settings page lists every USB serial port, by its `/dev/serial/by-id` name when it has one and by its `/dev` name otherwise. A saved path stays in the list as it was typed, even when the radio is unplugged. The path is `/dev/ttyACM` or `/dev/ttyUSB` followed by a number, or a name under `/dev/serial/by-id/`. A relative path, a parent directory, and any other device name are rejected. An empty value leaves MeshCore off. The service opens the port the next time it starts. The commands and the cable are described in `docs/meshcore.md`.
 
 ## ai.enabled
 

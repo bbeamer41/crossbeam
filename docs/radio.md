@@ -82,3 +82,26 @@ Hamlib chooses the radio and sets the frequency and mode. Crossbeam starts `rigc
 Leave `radio.model` empty to leave the radio alone. Choose the model, the USB port under `/dev/serial/by-id`, the frequency in MHz, and the mode, then save. FM is the packet choice. An unplugged radio is reported on the settings page and does not stop the node.
 
 The package depends on `libhamlib-utils`. The service user is in the `dialout` group, which applies the next time the service starts. The service can open USB serial ports (`ttyUSB` and `ttyACM`). Disks and other hardware stay closed.
+
+## Finding the port
+
+The USB devices section of the settings page, and `crossbeam devices`, list every USB serial port on this computer. Each line has the stable name, the maker and product the device reports, the kernel name such as `ttyUSB0`, the driver (`cp210x`, `ftdi_sio`, `ch341`, `cdc_acm`, and so on), the USB ID, and the setting that already uses the port. Listing reads `/dev` and `/sys` only. It does not open a port.
+
+A line can also say "maybe" and a guess, such as `maybe Icom IC-7300` or `maybe nRF52840 board, such as a RAK4631`. The guess comes from the USB ID and the names. Many radios and MeshCore boards use the same USB chip, so a guess can be wrong. A CP210x chip is on Heltec boards, on Icom radios, and on the Digirig, for example. The USB port and Companion port lists show the same names.
+
+```bash
+sudo -u crossbeam crossbeam devices
+```
+
+Detect, on the settings page or `crossbeam devices --detect`, asks each port what it is. It skips a port that `radio.device` or `mesh.device` names, and a port another program has open. When the service is running, it does the asking, so it uses the service's serial permission. Otherwise the command asks with the permission of the user who runs it.
+
+- A port that looks like a MeshCore board, or that has no guess, gets the MeshCore companion app-start and device-query commands. A companion answers with its node name, board, and firmware. Those commands do not transmit. The BLE PIN in the answer is not kept or shown.
+- A port that looks like a radio or a CAT or PTT cable gets no MeshCore bytes. When the guess names the model, or `radio.model` is saved, Detect runs `rigctl f` with that model, which reads the dial frequency. It holds RTS and DTR off and sets PTT to none. `--model N` tries a Hamlib model number on the other ports too.
+- A port that does not answer is `no answer`. A port held by another program is `busy`.
+
+```bash
+sudo -u crossbeam crossbeam devices --detect
+sudo -u crossbeam crossbeam devices --detect --port /dev/ttyUSB0 --model 3073
+```
+
+One Detect runs at a time, with a few seconds between runs, and a run stops after 20 seconds. Opening a USB serial port can raise RTS and DTR for an instant before Crossbeam drops them. Hamlib can also send its own setup commands when it opens a radio. If a PTT interface is wired to RTS or DTR, unplug its PTT lead, or use `--port` to leave that port alone. Detect cannot see a port that a program run by another user has open, unless the service runs as root.

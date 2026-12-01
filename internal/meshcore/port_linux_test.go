@@ -6,6 +6,7 @@
 package meshcore
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -86,5 +88,85 @@ func TestOpenPty(t *testing.T) {
 	}
 	if term.Cc[unix.VMIN] != 1 || term.Cc[unix.VTIME] != 0 {
 		t.Fatalf("cc %d %d", term.Cc[unix.VMIN], term.Cc[unix.VTIME])
+	}
+}
+
+func openPty(t *testing.T) (*os.File, string) {
+	t.Helper()
+	master, err := os.OpenFile("/dev/ptmx", os.O_RDWR|syscall.O_NOCTTY, 0)
+	if err != nil {
+		t.Skip(err)
+	}
+	t.Cleanup(func() { master.Close() })
+	if err := unix.IoctlSetPointerInt(int(master.Fd()), unix.TIOCSPTLCK, 0); err != nil {
+		t.Fatal(err)
+	}
+	n, err := unix.IoctlGetInt(int(master.Fd()), unix.TIOCGPTN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return master, "/dev/pts/" + strconv.Itoa(n)
+}
+
+func TestProbePortPty(t *testing.T) {
+	shortWaits(t)
+	master, name := openPty(t)
+	got := make(chan []byte, 4)
+	go func() {
+		for {
+			cmd, err := readFrame(master, markToRadio)
+			if err != nil {
+				return
+			}
+			got <- cmd
+			if cmd[0] == cmdAppStart {
+				self := make([]byte, selfNameAt)
+				self[0] = respSelfInfo
+				_ = writeFrame(master, markFromRadio, append(self, "PTY NODE"...))
+			} else {
+				_ = writeFrame(master, markFromRadio, []byte{respError, 1})
+			}
+		}
+	}()
+	info, err := ProbePort(context.Background(), name)
+	if err != nil || info.Name != "PTY NODE" {
+		t.Fatalf("%+v %v", info, err)
+	}
+	if first := <-got; first[0] != cmdAppStart {
+		t.Fatalf("first %x", first)
+	}
+}
+
+func TestProbePortBusy(t *testing.T) {
+	_, name := openPty(t)
+	port, err := Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer port.Close()
+	if _, err := ProbePort(context.Background(), name); !errors.Is(err, ErrBusy) {
+		t.Fatalf("held port %v", err)
+	}
+}
+
+func TestProbePortRejectsPlainFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "not-a-radio")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ProbePort(context.Background(), path); !errors.Is(err, ErrDown) {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestProbePortQuietPty(t *testing.T) {
+	shortWaits(t)
+	_, name := openPty(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := ProbePort(ctx, name)
+	if err == nil || time.Since(start) > 300*time.Millisecond {
+		t.Fatalf("%v after %s", err, time.Since(start))
 	}
 }
