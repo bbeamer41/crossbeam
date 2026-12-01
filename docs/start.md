@@ -79,7 +79,7 @@ The panel is still where you write and edit. Connecting another station is the n
 
 The Crossbeam package already installed Graywolf. The modem address is already `127.0.0.1:8001`. The radio stays quiet until you start Graywolf, give it a channel, and open TCP KISS on that port. The panel keeps the radio steps until that address answers. AGW listens on `0.0.0.0:8000` when you turn it on in Graywolf. The hour that turns the radio on is `docs/graywolf.md`. The KISS port itself is `docs/radio.md`.
 
-A transmission goes out only when the FCC lists both stations as active amateur licenses. A brand-new callsign has to be in that list first. Until then the board still works on this computer.
+Crossbeam looks both stations up with the FCC in the background. The lookup is advisory. A brand-new callsign that the FCC does not list yet is noted in the log, and the radio still works.
 
 ## The rest can wait
 

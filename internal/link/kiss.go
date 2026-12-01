@@ -30,12 +30,6 @@ func (n *Node) kissLoop(addr string) {
 		if !n.alive() {
 			return
 		}
-		if d := n.selfQuiet(); d > 0 {
-			if !n.waitKiss(d) {
-				return
-			}
-			continue
-		}
 		conn, err := n.dialKiss(addr)
 		if err != nil {
 			if !n.waitKiss(wait) {
@@ -51,8 +45,8 @@ func (n *Node) kissLoop(addr string) {
 		}
 		gen := n.beginRadio()
 		go n.approveSelf(gen)
-		// Timing bytes are modem setup. Connected frames wait until this
-		// station's license check has finished.
+		// Timing bytes are modem setup. The FCC lookup for this station
+		// is advisory and runs in the background.
 		err = n.writeKissRaw(kiss.Parameters())
 		ctx, cancel := n.kissLife()
 		if err == nil && n.waitRadio(ctx) {
@@ -176,8 +170,8 @@ func (n *Node) writeKissRaw(p []byte) error {
 }
 
 func (n *Node) writeKiss(frame ax25.Frame) {
-	// CmdData is what keys the transmitter. Both this station and the
-	// station in the address have to be approved before those bytes move.
+	// CmdData is what keys the transmitter. The address has to be an
+	// AX.25 callsign. The FCC lookup is advisory and does not gate it.
 	if !n.radioUp() || !n.radioGranted(frame.Dest.Call) {
 		return
 	}
@@ -217,8 +211,8 @@ func (n *Node) takeKiss(item kiss.Frame) {
 	if udp {
 		return
 	}
-	// Drop the frame until the FCC check passes. Injecting it would make
-	// the engine key the radio for a UA, or for a DM when it refuses.
+	// The FCC lookup for the caller is advisory and runs in the
+	// background. It never drops the frame.
 	if !n.radioUp() || !n.radioAdmit(frame.Src.Call) {
 		return
 	}
@@ -229,9 +223,8 @@ func (n *Node) takeKiss(item kiss.Frame) {
 func (n *Node) Kiss() string { return n.kissAddr }
 
 // dialRadio opens an AX.25 session on the KISS port. The callsign does
-// not have to be listed. It does have to be an active FCC amateur
-// license, and so does this station. Bulletin forwarding does not use
-// this path.
+// not have to be listed. The FCC lookup is advisory and is logged.
+// Bulletin forwarding does not use this path.
 func (n *Node) dialRadio(ctx context.Context, addr ax25.Address) (*ax25.Stream, error) {
 	if n.kissAddr == "" || n.sw == nil {
 		return nil, errors.New("radio is off")
@@ -240,7 +233,7 @@ func (n *Node) dialRadio(ctx context.Context, addr ax25.Address) (*ax25.Stream, 
 		ctx = context.Background()
 	}
 	if !n.waitRadio(ctx) || !n.approveRadio(ctx, addr.Call) {
-		return nil, errors.New("station license was not confirmed")
+		return nil, errors.New("radio is not ready")
 	}
 	return n.sw.Dial(ctx, addr)
 }

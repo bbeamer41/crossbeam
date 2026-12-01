@@ -78,7 +78,7 @@ A listed station is also a NET/ROM neighbor. Routes learned from those neighbors
 
 The address of the TCP KISS modem. The default, 127.0.0.1:8001, is the KISS port used with Direwolf on this computer. Clear the box to keep the radio off. Crossbeam sends 1200 baud packet to that modem. The modem turns the text into tones and keys the transmitter. The address is used the next time Crossbeam starts, after the callsign is saved.
 
-A fresh install uses `127.0.0.1:8001`. An empty saved value does not open a connection. The value is `host:port`. Port 0 is rejected. A zone id, such as `%eth0`, is rejected. A multicast address is rejected. `0.0.0.0` and `::` are rejected. This value is the address Crossbeam dials. An IP address is stored in canonical form. A hostname is saved without looking it up. At start it must resolve to one address. The radio does not send a connected frame until the FCC lists this station, and the station it is calling, as an active amateur license. The behavior of the port is described in `docs/radio.md`.
+A fresh install uses `127.0.0.1:8001`. An empty saved value does not open a connection. The value is `host:port`. Port 0 is rejected. A zone id, such as `%eth0`, is rejected. A multicast address is rejected. `0.0.0.0` and `::` are rejected. This value is the address Crossbeam dials. An IP address is stored in canonical form. A hostname is saved without looking it up. At start it must resolve to one address. The FCC lookup of this station and the station it is calling is advisory and only logged. The behavior of the port is described in `docs/radio.md`.
 
 `--kiss` on `crossbeam serve` uses another address for this start and does not change the saved setting.
 
@@ -190,7 +190,7 @@ The default is `llama3.2:3b`. One line, at most 128 runes, with no spaces. It is
 
 ## ai.users
 
-Optional. Leave it empty, the usual choice, and anyone who connects over the radio may use the assistant, because Crossbeam has already checked their license with the FCC. Callsigns listed here, separated by spaces or commas, may also use it over the packet link or NET/ROM. Telnet callers have no callsign, so they cannot use it.
+Optional. Leave it empty, the usual choice, and anyone who connects over the radio may use the assistant, once the advisory FCC lookup has confirmed their license. Callsigns listed here, separated by spaces or commas, may also use it over the packet link or NET/ROM. Telnet callers have no callsign, so they cannot use it.
 
 The default is empty. Each entry must be an AX.25 callsign. Entries are stored in uppercase without the SSID, because the license belongs to the base callsign, and duplicates are dropped. At most 256 callsigns. An empty list allows only sessions heard over the KISS radio. A MeshCore message is governed by `ai.mesh` instead.
 

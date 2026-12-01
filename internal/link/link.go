@@ -90,10 +90,12 @@ type Config struct {
 	FBB string
 	// FBBPeers is the same text form as link.peers, for FBB TCP calls.
 	FBBPeers string
-	// License approves one base callsign for the radio. The callsign has
-	// no SSID. A false result or an error keeps that station off the air.
-	// It may block. The AX.25 engine does not call it. Nil denies every
-	// connected KISS frame.
+	// License looks up one base callsign with the FCC. The callsign has
+	// no SSID. The answer is advisory: a false result or an error is
+	// logged and never keeps a station off the air. It may block; it runs
+	// in the background. A confirmed license lets an unlisted radio caller
+	// use the AI assistant and lets a radio station forward bulletins in.
+	// Nil skips the lookup.
 	License func(context.Context, string) (bool, error)
 }
 
@@ -148,20 +150,14 @@ type Node struct {
 	kissConn  net.Conn
 	license   func(context.Context, string) (bool, error)
 
-	radioMu        sync.Mutex
-	radioGen       int
-	radioReady     bool
-	radioDecided   bool
-	radioWait      chan struct{}
-	radioDeny      map[string]time.Time
-	radioAllow     map[string]time.Time
-	radioOpen      map[string]int
-	radioSess      map[string]int
-	radioJobs      map[string]*radioJob
-	radioBusy      int
-	radioNote      map[string]time.Time
-	radioSelfCall  string
-	radioSelfUntil time.Time
+	radioMu      sync.Mutex
+	radioGen     int
+	radioReady   bool
+	radioDecided bool
+	radioWait    chan struct{}
+	radioKnown   map[string]radioResult
+	radioJobs    map[string]*radioJob
+	radioBusy    int
 
 	telnetLn net.Listener
 	fbbLn    net.Listener
@@ -580,22 +576,34 @@ func (n *Node) acceptCircuit(user ax25.Address, rw io.ReadWriteCloser) {
 // alone so a raw pipe in a test can still exchange bulletins.
 type sessionGate struct {
 	io.ReadWriteCloser
-	allow bool
-	label string
-	radio bool
+	allow    bool
+	label    string
+	radio    bool
+	licensed func() bool
 }
 
-func (g *sessionGate) ForwardAllowed() bool { return g.allow }
+// ForwardAllowed is the forward policy. A radio session may forward only
+// after the advisory FCC lookup found that caller active: the radio stays
+// on without it, but a bulletin forward from the air still needs it.
+func (g *sessionGate) ForwardAllowed() bool {
+	if g.radio {
+		return g.allow && g.licensed != nil && g.licensed()
+	}
+	return g.allow
+}
 
-// ViaRadio is true for a session heard on the KISS radio. That caller
-// passed the FCC license check before the session opened.
-func (g *sessionGate) ViaRadio() bool { return g.radio }
+// ViaRadio is true for a session heard on the KISS radio whose callsign
+// the advisory FCC lookup found active. It is read when it is asked, so a
+// lookup that finishes after the session opened still counts.
+func (g *sessionGate) ViaRadio() bool { return g.radio && g.licensed != nil && g.licensed() }
 
 func (g *sessionGate) PeerLabel() string { return g.label }
 
 func (n *Node) gateStream(addr ax25.Address, st io.ReadWriteCloser) io.ReadWriteCloser {
 	allow, label := n.forwardPolicy(addr)
-	return &sessionGate{ReadWriteCloser: st, allow: allow, label: label, radio: n.viaRadio(addr)}
+	call := addr.Call
+	return &sessionGate{ReadWriteCloser: st, allow: allow, label: label, radio: n.viaRadio(addr),
+		licensed: func() bool { return n.radioLicensed(call) }}
 }
 
 // viaRadio reports whether a session with addr runs on the KISS radio:
@@ -1006,7 +1014,6 @@ func (n *Node) refuseSession(remote ax25.Address) {
 func (n *Node) beginSession(remote ax25.Address, inbound bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.trackRadio(remote, true)
 	key := remote.String()
 	n.live[key] = true
 	// An outbound call keeps the configured port for its SABM. The peer's
@@ -1041,7 +1048,6 @@ func cloneUDP(from *net.UDPAddr) *net.UDPAddr {
 func (n *Node) endSession(remote ax25.Address) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.trackRadio(remote, false)
 	key := remote.String()
 	delete(n.live, key)
 	delete(n.peerPort, key)

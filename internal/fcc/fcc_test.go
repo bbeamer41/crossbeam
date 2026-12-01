@@ -269,3 +269,101 @@ func zipHD(t *testing.T, lines string) []byte {
 func hd(call, status, service, expired, cancelled string) string {
 	return fmt.Sprintf("HD|1|||%s|%s|%s|01/01/2020|%s|%s|\n", call, status, service, expired, cancelled)
 }
+
+// The FCC download CDN answers 403 to Go's client when it sends
+// Accept: application/zip. No request may carry an Accept header.
+func TestRequestsSendNoAcceptHeader(t *testing.T) {
+	weekly := zipHD(t, hd("K5LEB", "A", "HA", "11/10/2036", ""))
+	mod := time.Date(2026, 11, 8, 14, 0, 0, 0, time.UTC)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Accept") != "" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/complete/l_amat.zip") {
+			http.ServeContent(w, r, "l_amat.zip", mod, bytes.NewReader(weekly))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	client := testClient(t, srv)
+	client.API = ""
+	if ok, err := client.Active(testContext(t), "K5LEB"); err != nil || !ok {
+		t.Fatalf("licensed %v %v", ok, err)
+	}
+}
+
+// A daily file on a day with no license changes has counts but no HD.dat.
+// That is no changes, and the weekly record still answers.
+func TestDailyFileWithoutHDIsNoChanges(t *testing.T) {
+	weekly := zipHD(t, hd("K5LEB", "A", "HA", "11/10/2036", ""))
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("counts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(w, "File Creation Date: Sun Nov 23 2026\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	daily := buf.Bytes()
+	weeklyMod := time.Date(2026, 11, 8, 14, 0, 0, 0, time.UTC)
+	dailyMod := time.Date(2026, 11, 9, 13, 0, 0, 0, time.UTC)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/complete/l_amat.zip", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeContent(w, r, "l_amat.zip", weeklyMod, bytes.NewReader(weekly))
+	})
+	mux.HandleFunc("/daily/", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/l_am_sun.zip") {
+			http.ServeContent(w, r, "l_am_sun.zip", dailyMod, bytes.NewReader(daily))
+			return
+		}
+		http.NotFound(w, r)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	client := testClient(t, srv)
+	client.API = ""
+	if ok, err := client.Active(testContext(t), "K5LEB"); err != nil || !ok {
+		t.Fatalf("counts-only daily %v %v", ok, err)
+	}
+}
+
+// A weekly file without HD.dat is still a failed read.
+func TestWeeklyFileWithoutHDFails(t *testing.T) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	if _, err := zw.Create("counts"); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	weekly := buf.Bytes()
+	mod := time.Date(2026, 11, 8, 14, 0, 0, 0, time.UTC)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/complete/l_amat.zip") {
+			http.ServeContent(w, r, "l_amat.zip", mod, bytes.NewReader(weekly))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	client := testClient(t, srv)
+	client.API = ""
+	if _, err := client.Active(testContext(t), "K5LEB"); err == nil {
+		t.Fatal("weekly without HD.dat was accepted")
+	}
+}
+
+// The license-view query is retired. The default client reads only the
+// published database.
+func TestNewSkipsTheRetiredQuery(t *testing.T) {
+	if c := New(); c.API != "" {
+		t.Fatalf("api %q", c.API)
+	}
+}
