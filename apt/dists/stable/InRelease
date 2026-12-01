@@ -5,34 +5,34 @@ Origin: Crossbeam
 Label: Crossbeam
 Suite: stable
 Codename: stable
-Date: Mon, 30 Nov 2026 13:56:08 +0000
+Date: Tue, 01 Dec 2026 16:17:21 +0000
 Architectures: amd64 arm64
 Components: main
 Description: Crossbeam packet-radio node
 MD5Sum:
- 1316883533201ef0ed1563dacf2efe57 1154 main/binary-amd64/Packages
- 8947edc1791e884b5d259877c5f1e6c1 681 main/binary-amd64/Packages.gz
- 44f8964136d3991f82c4299a540e27ef 1153 main/binary-arm64/Packages
- 93a3d159a5ce889aa383d7b73ff30298 678 main/binary-arm64/Packages.gz
+ de307d70a6e0ed598afb8e55dbf75f85 1154 main/binary-amd64/Packages
+ 6aa380e13a753cb7b82f6a49391ad789 678 main/binary-amd64/Packages.gz
+ 007808449cb0975c9656d49cd28f2329 1153 main/binary-arm64/Packages
+ 59a8d5397c5af9411e10b74ef512bdc5 678 main/binary-arm64/Packages.gz
 SHA1:
- 1a00cb24f38780ce5771bb454bff9d0ff03ba6a6 1154 main/binary-amd64/Packages
- 539074069a8a7040e24929d5c10592ae24839dd1 681 main/binary-amd64/Packages.gz
- e839dd491ae7dfbf0ccbc8546882a605da28f785 1153 main/binary-arm64/Packages
- 235e01e80d323a9c43b140611790c109162c7d68 678 main/binary-arm64/Packages.gz
+ f4e227e72dac139bbb166dc8b39b2ccd5356d3e9 1154 main/binary-amd64/Packages
+ c395edd73ac9f50ddf416fb24ef4d2fbc4b8925d 678 main/binary-amd64/Packages.gz
+ d53801dd863ce4bde8bdf69a06b6b185c5143f56 1153 main/binary-arm64/Packages
+ 80e1fa54f4c283d79fa486169878dff2e4d51fff 678 main/binary-arm64/Packages.gz
 SHA256:
- 76b0497a9a6f867973793c70b5bbe2dfa7cd4a86f9cf136f04ed69e3de47e38a 1154 main/binary-amd64/Packages
- 53dda30ac437a04e86e3313e80021c35c77056ae6d891429535397958f0d192f 681 main/binary-amd64/Packages.gz
- 986ca72b901028f3e1fcbf1c16eb81819ac02ca456f7282d513df3d8c1dc3f8c 1153 main/binary-arm64/Packages
- 87c37acb698ff3f850f049690d536e7607bcda1982b8f05379b849ce335fc4a0 678 main/binary-arm64/Packages.gz
+ 444da45bdcaaea6fd24ef54075330d32d89d8f9fc7f45c2a07cbc0bea294f1dd 1154 main/binary-amd64/Packages
+ 143456edba80059632a6d4c764b89a8f36429a03cf032d611c74537727e098e1 678 main/binary-amd64/Packages.gz
+ c5bc3f3bdb88f376ae4c6aa264efb0b87c01b1d5474e79ed41905fd99a08db06 1153 main/binary-arm64/Packages
+ 2b5493c165bbab13a169d5d8f7e94321ae8606756c5bfbeb6a8cd5a408aadadf 678 main/binary-arm64/Packages.gz
 SHA512:
- 0c84d5fa3dfc0bc23f861c99b794cf6663e108f9bd1f8986cdbe50b92542f555e81b5398341998bf11314eb92ddeabc135054cfc977fa0f1f2088ee0032298ee 1154 main/binary-amd64/Packages
- 3312faec59633aac22ed507e22ac5235fea91d5f15f882eb7aca09ce4014148742ec813b57633cc7d828df474e7b3bfd9f2e0a2c5c0e7aa83dde39abe7efaf29 681 main/binary-amd64/Packages.gz
- e94f558ecb6afbae9caf01e4966942e68f26eea2af882a4313bc8eaa8d31a058ec87a26e6a3512a9a86301bc787bac22ae0352e6e9dcc1c6ae01202fc59f535f 1153 main/binary-arm64/Packages
- 8ca844b7527442ea47bc1fd0e373c7b2b685171688fc594a10af9827a8d6e1c8d400bedacd96d5b72300cd4e442c90a74c329f5f0cb5cefc4238150794fd5b98 678 main/binary-arm64/Packages.gz
+ 7074285462a02bc3203bd1a0ac7295c09c8a6a58055eb69cca834d5d2f86a4ead2fd31ea1feef79005c8c064ace0f3b9624fd4294a85707b15b73c553ffa08f8 1154 main/binary-amd64/Packages
+ 817a1761709ef197e223b0d86e9d9704e6c3ebb6fcc056573ebfa4dec77addc80649d42128fe7268c736f2b485e5f1e922aacd1af1df0619558268efdd0301b3 678 main/binary-amd64/Packages.gz
+ 63c7c7e2bf98855f99998f272f2384f7f311d039efbd7dc1536f6a5e441a16a3206c653b34aba8ad4f59ac67e169536337d9dd3b425e119fc978ff4f75a52cbe 1153 main/binary-arm64/Packages
+ c7e88a00d97712ec320d2972ed617e1692ddcb0efa2547b6128e1bee952cfb1a0926f46c8df08496b1f21c0dce3e9a788a4da832728c13a530a90856f14aa028 678 main/binary-arm64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQTmt6m1S2OhXjfAl5/Et//hqw1gNAUCaw2AeAAKCRDEt//hqw1g
-NEQqAP9VjI4yTdAfavFnDJIgqa/TdbIMueaUl7ga04jYBK0jwgD/TuHhYUh3tiAW
-h3AckG3sODsF7UCQDYbY6atGmCwCKg8=
-=i4kC
+iHUEARYKAB0WIQTmt6m1S2OhXjfAl5/Et//hqw1gNAUCaw7zEQAKCRDEt//hqw1g
+NKJAAP9RC1ghHRJ3xNvy8CFg8llcSLeTyEy48m4h99Cd2DCeVwEArnYpeougvQ3w
+zbeF8vf9phajBjV+pvHSoKRJQ0m7EwM=
+=B86i
 -----END PGP SIGNATURE-----

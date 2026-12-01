@@ -1,14 +1,14 @@
 Package: crossbeam
-Version: 0.10.6
+Version: 0.11.0
 Architecture: amd64
 Maintainer: K5LEB <75401887+bbeamer41@users.noreply.github.com>
-Installed-Size: 14024
+Installed-Size: 14212
 Depends: systemd, libhamlib-utils, graywolf (>= 0.14.14)
-Filename: pool/main/crossbeam_0.10.6_amd64.deb
-Size: 6017612
-MD5sum: e2b787257f11cb8275253fd9ff3fe3fc
-SHA1: de7dab9fd6db7a7e50c7fa2b45af5fa887f06ec1
-SHA256: e0c95337d6392bdb20442e837dd7406ee887cf69ecc2486a509f5be68cd03735
+Filename: pool/main/crossbeam_0.11.0_amd64.deb
+Size: 6079970
+MD5sum: f74bbdb90cb7d883103f8d2e058595ae
+SHA1: c25c21f0d250989eb875c579ae6978b4db07f5f0
+SHA256: ccddbdab54c8add96629442906e5166ef3742c51142c5ee9160856249b4e2dd6
 Section: hamradio
 Priority: optional
 Homepage: https://github.com/bbeamer41/crossbeam
