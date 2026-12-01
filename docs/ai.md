@@ -57,7 +57,7 @@ A reply is plain ASCII text, wrapped at 76 columns, with CR line endings like th
 
 ## Who may use it
 
-Nothing has to be listed. With `ai.users` empty, the default, any caller heard over the KISS radio may use the assistant. Crossbeam already checks that callsign with the FCC before the radio session opens. `ai.users` is optional. A callsign listed there may also use the assistant over the AX/UDP packet link or NET/ROM. The SSID does not matter: `W5ABC-7` counts as `W5ABC`.
+Nothing has to be listed. With `ai.users` empty, the default, any caller heard over the KISS radio may use the assistant. That callsign has to be one the advisory FCC lookup confirmed as an active amateur license. A caller the lookup has not confirmed yet, or could not check, is told the assistant is for radio callers. `ai.users` is optional. A callsign listed there may also use the assistant over the AX/UDP packet link or NET/ROM. The SSID does not matter: `W5ABC-7` counts as `W5ABC`.
 
 Telnet has no callsign, so a telnet caller cannot use the assistant.
 

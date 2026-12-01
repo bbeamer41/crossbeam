@@ -1,6 +1,6 @@
 # KISS radio
 
-Read [graywolf.md](graywolf.md) first if the modem is not on yet. This page is the rest of the radio port: the bytes on the wire, the timing, the FCC check, and what Crossbeam leaves alone.
+Read [graywolf.md](graywolf.md) first if the modem is not on yet. This page is the rest of the radio port: the bytes on the wire, the timing, the advisory FCC lookup, and what Crossbeam leaves alone.
 
 Crossbeam dials a KISS TNC and carries AX.25 connected mode. It does not modulate audio. The modem does that.
 
@@ -42,13 +42,15 @@ One session is open to a given callsign at a time.
 
 ## License
 
-A connected frame is sent only when the FCC lists both stations as active amateur licenses. The SSID is not a separate license: `N0CALL-1` is checked as `N0CALL`. The record has to be amateur service (HA or HV), status Active, and not past its expiration date. A canceled, expired, or terminated license stays off the air. A callsign the FCC does not list stays off the air, including a tactical call and a call from outside the FCC database.
+The FCC lookup is advisory. It never keeps the radio off the air. The control operator is still responsible for what this station sends.
 
-The check runs when the TNC connection comes up, for this station. It runs again when a radio session is approved, for the other station. An open session is not checked again until it ends. The next session is checked again. A callsign that was not approved is not asked again for one minute, so a retry does not hammer the FCC.
+Crossbeam looks up this station when the TNC connection comes up, and the other station when a radio session starts, in the background. The SSID is not a separate license: `N0CALL-1` is looked up as `N0CALL`. A record counts as active when it is amateur service (HA or HV), status Active, and not past its expiration date. When the FCC does not list a callsign as active, including a tactical call such as `EOC`, the log says so and the session goes on. When the FCC cannot be read, the log says the call was not checked and the session goes on. A completed answer is reused for an hour. A failed lookup is tried again after ten minutes.
 
-The license-view query is used when the FCC returns a license document. When that query does not return one, Crossbeam reads the FCC amateur publication (`l_amat.zip`) and any daily file newer than that publication. The first read is large and can take a minute. The radio stays quiet when neither source can be read, including when this machine has no route to the FCC. The rest of the node keeps working. AX/UDP, telnet, FBB TCP, NET/ROM, and MeshCore do not use this check.
+Two things still use the answer. The AI assistant is open by default to a radio caller whose license the lookup confirmed (see `docs/ai.md`). A bulletin forward that arrives over the radio is accepted only from a station whose license the lookup confirmed. Reading and connecting are not affected.
 
-KISS timing bytes are still sent, so a hardware TNC still gets its parameters. No UA, DM, or other connected frame is sent for a station that has not been approved. The log names the callsign. It does not include the licensee name, the address, or the FRN.
+Crossbeam reads the FCC amateur publication (`l_amat.zip`) and any daily file newer than that publication. The first read is large and can take a minute. A daily file with no license changes has no `HD.dat` and counts as no changes. The retired license-view query is no longer used. AX/UDP, telnet, FBB TCP, NET/ROM, and MeshCore do not use this lookup.
+
+KISS timing bytes are sent first, so a hardware TNC still gets its parameters. The log names the callsign. It does not include the licensee name, the address, or the FRN.
 
 ## Connecting
 
@@ -57,7 +59,7 @@ KISS timing bytes are still sent, so a hardware TNC still gets its parameters. N
 1. A callsign in `link.peers` is dialed on AX/UDP. A failure stays a failure.
 2. Otherwise a callsign in `telnet.peers` is dialed over telnet. A failure stays a failure. See `docs/peers.md`.
 3. Otherwise a NET/ROM route is used when one exists. A failure stays a failure. See `docs/netrom.md`.
-4. Otherwise, when `kiss.tnc` is set, the callsign is dialed on the radio when the FCC lists it as an active amateur license. It does not have to be in `link.peers`.
+4. Otherwise, when `kiss.tnc` is set, the callsign is dialed on the radio. It does not have to be in `link.peers`. The FCC lookup for it is advisory and is logged.
 5. Otherwise the command reports that the callsign is not listed.
 
 `crossbeam bulletin send` uses a listed AX/UDP station, or else an `fbb.peers` station. It does not use telnet, the radio, or a NET/ROM circuit. NET/ROM broadcasts stay on AX/UDP.

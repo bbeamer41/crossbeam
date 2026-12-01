@@ -75,7 +75,7 @@
 <ol>
 <li>Start Graywolf if port 8080 does not open. Set its password there. Add a modem channel at 1200 baud AFSK, choose the sound card and PTT, and leave the digipeater and the iGate off.</li>
 <li>Add a KISS interface in modem mode, listen on 127.0.0.1:8001, and turn on connected mode. On the AGW page, listen on 0.0.0.0:8000 and turn it on.</li>
-<li>Modem address is already 127.0.0.1:8001. Restart Crossbeam after that KISS port is open. A transmission waits until the FCC lists both stations.</li>
+<li>Modem address is already 127.0.0.1:8001. Restart Crossbeam after that KISS port is open. The FCC lookup is advisory and does not keep the radio off.</li>
 </ol>
 {{if .RadioQuiet}}<p class="help">The modem address is saved. Nothing is listening there yet. Start Graywolf, open the KISS port, and reload this page.</p>{{else}}<p class="help">Graywolf is installed and has no channel yet, so the radio stays quiet. The other radio boxes can stay empty.</p>{{end}}
 </section>
@@ -235,7 +235,7 @@
 <ol>
 <li>Start Graywolf if port 8080 does not open. Set its password there. Add a modem channel at 1200 baud AFSK, choose the sound card and PTT, and leave the digipeater and the iGate off.</li>
 <li>Add a KISS interface in modem mode, listen on 127.0.0.1:8001, and turn on connected mode. On the AGW page, listen on 0.0.0.0:8000 and turn it on.</li>
-<li>Modem address is already 127.0.0.1:8001. Restart Crossbeam after that KISS port is open. A transmission waits until the FCC lists both stations.</li>
+<li>Modem address is already 127.0.0.1:8001. Restart Crossbeam after that KISS port is open. The FCC lookup is advisory and does not keep the radio off.</li>
 </ol>
 {{if .RadioQuiet}}<p class="help">The modem address is saved. Nothing is listening there yet. Start Graywolf, open the KISS port, and reload this page.</p>{{else}}<p class="help">Graywolf is installed and has no channel yet, so the radio stays quiet. The other radio boxes can stay empty.</p>{{end}}
 </section>

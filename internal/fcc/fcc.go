@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Package fcc checks an amateur callsign against the FCC Universal
-// Licensing System. A callsign may be approved only when the record is
-// an active, unexpired amateur license. The check fails closed when the
-// FCC cannot be read. Licensee names, addresses, and FRNs are not kept.
+// Licensing System. A callsign is reported active only when the record is
+// an active, unexpired amateur license. The result is advisory: callers
+// log or tag it and never keep the radio off because of it. An error means
+// the FCC could not be read. Licensee names, addresses, and FRNs are not
+// kept.
 package fcc
 
 import (
@@ -25,7 +27,6 @@ import (
 
 const (
 	userAgent = "Crossbeam amateur license check"
-	apiURL    = "https://www.fcc.gov/api/license-view/basicSearch/getLicenses"
 	weeklyURL = "https://data.fcc.gov/download/pub/uls/complete/l_amat.zip"
 	dailyURL  = "https://data.fcc.gov/download/pub/uls/daily/l_am_%s.zip"
 
@@ -84,10 +85,11 @@ func (s stamp) same(o stamp) bool {
 	return true
 }
 
-// New is the client used when the radio is on.
+// New is the client used when the radio is on. The license-view query
+// is retired (it answers 403 or a "Page Not Found" redirect), so only the
+// published amateur database is read.
 func New() *Client {
 	return &Client{
-		API:    apiURL,
 		Weekly: weeklyURL,
 		Daily:  dailyURL,
 		HTTP: &http.Client{
@@ -171,7 +173,7 @@ func (c *Client) askAPI(ctx context.Context, call string, today uint32) (bool, b
 	q.Set("format", "json")
 	q.Set("pageSize", "100")
 	u.RawQuery = q.Encode()
-	resp, err := c.round(apiCtx, http.MethodGet, u.String(), "application/json")
+	resp, err := c.round(apiCtx, http.MethodGet, u.String())
 	if err != nil {
 		return false, false, errLookup
 	}
@@ -431,7 +433,16 @@ func (c *Client) readZip(ctx context.Context, raw string, limit int64, grants ma
 			break
 		}
 	}
-	if hd == nil || hd.UncompressedSize64 > hdMax {
+	if hd == nil {
+		// The FCC publishes a daily file with only counts on a day
+		// with no license changes. That is no changes, not a failure.
+		// The weekly file must have the license table.
+		if replace {
+			return nil
+		}
+		return errLookup
+	}
+	if hd.UncompressedSize64 > hdMax {
 		return errLookup
 	}
 	rc, err := hd.Open()
@@ -478,7 +489,7 @@ func (c *Client) today() (uint32, error) {
 }
 
 func (c *Client) stat(ctx context.Context, raw string) (time.Time, int64, int, error) {
-	resp, err := c.round(ctx, http.MethodHead, raw, "")
+	resp, err := c.round(ctx, http.MethodHead, raw)
 	if err != nil {
 		return time.Time{}, 0, 0, errLookup
 	}
@@ -498,7 +509,7 @@ func (c *Client) stat(ctx context.Context, raw string) (time.Time, int64, int, e
 }
 
 func (c *Client) download(ctx context.Context, raw string, limit int64) (string, error) {
-	resp, err := c.round(ctx, http.MethodGet, raw, "application/zip")
+	resp, err := c.round(ctx, http.MethodGet, raw)
 	if err != nil {
 		return "", errLookup
 	}
@@ -521,7 +532,9 @@ func (c *Client) download(ctx context.Context, raw string, limit int64) (string,
 	return name, nil
 }
 
-func (c *Client) round(ctx context.Context, method, raw, accept string) (*http.Response, error) {
+// round sends one request. It sets no Accept header: the FCC download
+// CDN answers 403 to Go's client when Accept is application/zip.
+func (c *Client) round(ctx context.Context, method, raw string) (*http.Response, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return nil, errLookup
@@ -534,9 +547,6 @@ func (c *Client) round(ctx context.Context, method, raw, accept string) (*http.R
 		return nil, errLookup
 	}
 	req.Header.Set("User-Agent", userAgent)
-	if accept != "" {
-		req.Header.Set("Accept", accept)
-	}
 	resp, err := c.http().Do(req)
 	if err != nil {
 		return nil, errLookup

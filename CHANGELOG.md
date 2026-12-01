@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.7
+
+- The FCC license lookup works again on a fresh install. Crossbeam no longer sends `Accept: application/zip`, which the FCC download server answered with 403. A daily FCC file with no license changes (no `HD.dat`) counts as no changes instead of failing the whole lookup. The retired license-view query is no longer used.
+- The FCC lookup is advisory. A failed download, a call the FCC does not list as active, or a tactical call never keeps the radio off the air. The lookup runs in the background, and the log says either that the FCC could not be read or that the FCC does not list the call as active. There is no strict mode.
+- A confirmed license is still what opens the AI assistant to an unlisted radio caller, and what lets a station on the radio forward bulletins in.
+
 ## 0.10.6
 
 - Saving the panel works before the certificate is trusted. The browser sends that save with an empty origin, and Crossbeam accepts it. A form sent from another website is refused. The sign-in cookie and the form token are still required.
