@@ -145,8 +145,8 @@ var aiFields = []Field{
 	},
 	{
 		Key:     KeyAIRequireApproval,
-		Label:   "Approve MeshCore and Reticulum senders",
-		Help:    "When this is on, a MeshCore or Reticulum sender must be approved before a question reaches the model. The first message is held for you, and the sender is told once that it is waiting. A blocked sender gets no reply. Radio callers are not on this list: the license check already covers them. Leave this on.",
+		Label:   "Old AI sender approval (retired)",
+		Help:    "Retired in 0.11.0. A MeshCore or Reticulum user now sends CALL and a callsign once, and that pin is what lets them use the assistant. Senders you approved earlier keep access for identity.grace days, and senders you blocked stay blocked. See docs/identity.md. This switch no longer has an effect.",
 		Kind:    KindBool,
 		Default: "true",
 	},

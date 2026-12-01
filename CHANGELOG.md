@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.0 (not released)
+
+- A MeshCore or Reticulum user sends `CALL` and a callsign to pin it to their identity. One identity has one callsign, and a callsign is pinned once per network. A conflicting claim is refused and logged. The FCC lookup tags the pin but does not refuse it. See `docs/identity.md`.
+- A pinned user may post with `SEND`. The post goes out as this station, as a type `B` bulletin, with a first line naming the user, the network, a short identity, and this station. A daily limit, a size limit, category and area allowlists (no `WW` or `USA` unless you list them), a content filter, and optional review sit in front of it.
+- The pin replaces `ai.require_approval` for the AI assistant over MeshCore and Reticulum. Senders approved before are given `identity.grace` days. Blocked senders become identity blocks. `crossbeam ai senders` is retired.
+- An optional RF check (`identity.rf_challenge`): the user sends `PIN` over packet radio for a code and returns it from the MeshCore or Reticulum identity.
+- The Reticulum bridge also passes `LIST`, `READ`, `?`, `BYE`, `CALL`, `PIN`, and `SEND`, so a Reticulum user can read the board.
+- New commands `crossbeam identity` and `crossbeam relay`, and Identities and Relayed posts on the settings page.
+- The state database moves to schema version 2 on first start.
+
 ## 0.10.7
 
 - The FCC license lookup works again on a fresh install. Crossbeam no longer sends `Accept: application/zip`, which the FCC download server answered with 403. A daily FCC file with no license changes (no `HD.dat`) counts as no changes instead of failing the whole lookup. The retired license-view query is no longer used.

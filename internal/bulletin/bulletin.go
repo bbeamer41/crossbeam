@@ -50,8 +50,19 @@ func Answer(st *store.Store, local ax25.Address) func(ax25.Address, io.ReadWrite
 // AnswerAI is Answer with the AI assistant on the prompt. A nil
 // assistant leaves AI an unknown command.
 func AnswerAI(st *store.Store, local ax25.Address, assistant *ai.Service) func(ax25.Address, io.ReadWriteCloser) {
+	return AnswerWith(st, local, assistant, nil)
+}
+
+// Challenge hands out an RF check code for a callsign heard on the air.
+// It returns the reply line.
+type Challenge func(ctx context.Context, call string) string
+
+// AnswerWith is AnswerAI with PIN on the prompt. PIN answers only a
+// session heard on the KISS radio, so the code proves the caller is on
+// the air with that callsign. A nil challenge leaves PIN unknown.
+func AnswerWith(st *store.Store, local ax25.Address, assistant *ai.Service, challenge Challenge) func(ax25.Address, io.ReadWriteCloser) {
 	return func(remote ax25.Address, stream io.ReadWriteCloser) {
-		_ = ServeAI(context.Background(), st, local, stream, remote, assistant)
+		_ = serve(context.Background(), st, local, stream, remote, assistant, challenge)
 	}
 }
 
@@ -64,6 +75,10 @@ func Serve(ctx context.Context, st *store.Store, local ax25.Address, rw io.ReadW
 // ServeAI is Serve for a caller at remote, with the AI assistant. remote
 // is empty for telnet, which has no callsign.
 func ServeAI(ctx context.Context, st *store.Store, local ax25.Address, rw io.ReadWriteCloser, remote ax25.Address, assistant *ai.Service) error {
+	return serve(ctx, st, local, rw, remote, assistant, nil)
+}
+
+func serve(ctx context.Context, st *store.Store, local ax25.Address, rw io.ReadWriteCloser, remote ax25.Address, assistant *ai.Service, challenge Challenge) error {
 	if rw != nil {
 		defer rw.Close()
 	}
@@ -127,6 +142,10 @@ func ServeAI(ctx context.Context, st *store.Store, local ax25.Address, rw io.Rea
 			return serveForward(ctx, st, local, rw, rd, line, label)
 		}
 		p := &prompt{st: st, w: rw, rd: rd, name: name, assistant: assistant, who: aiCaller(rw, remote)}
+		if challenge != nil && remote.Call != "" && heardOnRadio(rw) {
+			p.challenge = challenge
+			p.call = remote.Call
+		}
 		return p.run(ctx, line)
 	}
 }
@@ -324,6 +343,9 @@ type prompt struct {
 	name      string
 	assistant *ai.Service
 	who       ai.Caller
+	// challenge answers PIN. It is set only for a session on the radio.
+	challenge Challenge
+	call      string
 }
 
 func (p *prompt) run(ctx context.Context, first string) error {
@@ -341,10 +363,16 @@ func (p *prompt) run(ctx context.Context, first string) error {
 			}
 			line = ""
 		}
-		opt := bbs.Options{AI: p.assistant != nil && p.assistant.On(ctx)}
-		bye, err := bbs.CommandWith(ctx, p.st, p.name, line, p.w, opt)
-		if err != nil || bye {
-			return peerGone(err)
+		if fields := strings.Fields(line); p.challenge != nil && len(fields) == 1 && strings.EqualFold(fields[0], "PIN") {
+			if err := writeAll(p.w, p.challenge(ctx, p.call)+"\r"+p.name+">\r"); err != nil {
+				return peerGone(err)
+			}
+		} else {
+			opt := bbs.Options{AI: p.assistant != nil && p.assistant.On(ctx)}
+			bye, err := bbs.CommandWith(ctx, p.st, p.name, line, p.w, opt)
+			if err != nil || bye {
+				return peerGone(err)
+			}
 		}
 		next, err := p.rd.readLine(humanLine)
 		if errors.Is(err, errLong) {
@@ -376,6 +404,12 @@ func (p *prompt) readLine() (string, error) {
 // aiCaller names the caller for the assistant. Radio is set only when
 // the link says the session came over the KISS radio, where the caller's
 // license was checked before the session opened.
+func heardOnRadio(rw io.ReadWriteCloser) bool {
+	type radio interface{ HeardOnRadio() bool }
+	gate, ok := rw.(radio)
+	return ok && gate.HeardOnRadio()
+}
+
 func aiCaller(rw io.ReadWriteCloser, remote ax25.Address) ai.Caller {
 	who := ai.Caller{Call: remote.String(), Via: "link"}
 	if remote.Call == "" {
@@ -540,6 +574,14 @@ func oneOutgoing(ctx context.Context, st *store.Store, local ax25.Address, row s
 	}
 	if !fbb.ValidBID(bid) {
 		return outgoing{}, errors.New("bulletin id cannot be formed")
+	}
+	// A relayed bulletin carries the category and distribution its sender
+	// chose within the relay allowlists. Other articles use the station's.
+	if fbb.ValidTo(row.To) {
+		to = row.To
+	}
+	if fbb.ValidAt(row.At) {
+		at = row.At
 	}
 	return outgoing{prop: fbb.Proposal{
 		Type: "B", From: from, At: at, To: to, BID: bid, Size: framed,

@@ -85,6 +85,9 @@ type Caller struct {
 	// Reticulum is true for an LXMF message from the Reticulum bridge.
 	// Call is then the sender's LXMF address in hex.
 	Reticulum bool
+	// Key is the MeshCore contact's full public key in hex, when an
+	// advert for that prefix was heard. It is empty otherwise.
+	Key string
 	// Via is a short label for the log, such as "radio" or "netrom".
 	Via string
 }

@@ -332,6 +332,11 @@ func (s *session) sendBatch() error {
 		}
 		s.sent++
 		s.notes = append(s.notes, proposalNote{bid: props[i].BID, author: props[i].From, sent: true})
+		// A relayed post is cleaned up on a block only until a peer has
+		// taken it. The mark is best-effort; the forward itself succeeded.
+		if s.st != nil {
+			_ = s.st.MarkForwarded(s.ctx, batch[i].row)
+		}
 	}
 	return nil
 }

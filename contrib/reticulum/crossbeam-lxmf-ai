@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 K5LEB
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Crossbeam LXMF bridge for the AI assistant.
+"""Crossbeam LXMF bridge for the AI assistant and the bulletin board.
 
 This is a separate program. Crossbeam does not speak Reticulum, so this
 bridge receives LXMF messages sent to the station, passes each one to the
 running Crossbeam over its local ai.sock, and sends Crossbeam's reply back
-over LXMF. Crossbeam decides what to answer: only messages that start
-with AI, only while ai.enabled and ai.reticulum are on, with the same
-limits, filter, and log as packet. See docs/ai.md.
+over LXMF. Crossbeam decides what to answer. A message that starts with
+AI is answered only while ai.enabled and ai.reticulum are on, with the
+same limits, filter, and log as packet. LIST, READ, CALL, PIN, SEND, and
+the other station prompt commands reach the shared bulletin board and
+identity pinning. See docs/ai.md and docs/identity.md.
 
 Needs the Reticulum and LXMF Python packages: pip install rns lxmf
 
@@ -55,6 +57,23 @@ def is_ai_command(text):
         return False
     parts = text.split()
     return bool(parts) and parts[0].upper() == "AI"
+
+
+# The station prompt commands Crossbeam answers over Reticulum, besides AI.
+# Kept in step with identity.Board in Crossbeam.
+STATION_COMMANDS = frozenset({
+    "?", "HELP", "LIST", "L", "READ", "R", "BYE", "QUIT", "EXIT",
+    "CALL", "PIN", "SEND", "POST",
+})
+
+
+def is_station_command(text):
+    """True when the first word is a station prompt command, such as LIST
+    or SEND. Any other message is not sent to the socket."""
+    if not isinstance(text, str):
+        return False
+    parts = text.split()
+    return bool(parts) and parts[0].upper() in STATION_COMMANDS
 
 
 def store_private(path, write):
@@ -160,7 +179,7 @@ class Bridge:
             return
         # Same first-word rule as Crossbeam. Anything else is ignored
         # here so it does not take a worker.
-        if not is_ai_command(text):
+        if not (is_ai_command(text) or is_station_command(text)):
             return
         if not self.room.acquire(blocking=False):
             log("dropped a message because the bridge is already busy")

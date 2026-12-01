@@ -597,6 +597,10 @@ func (g *sessionGate) ForwardAllowed() bool {
 // lookup that finishes after the session opened still counts.
 func (g *sessionGate) ViaRadio() bool { return g.radio && g.licensed != nil && g.licensed() }
 
+// HeardOnRadio is true for a session on the KISS radio, licensed or not.
+// The identity RF check reads it: a code is only handed out on the air.
+func (g *sessionGate) HeardOnRadio() bool { return g.radio }
+
 func (g *sessionGate) PeerLabel() string { return g.label }
 
 func (n *Node) gateStream(addr ax25.Address, st io.ReadWriteCloser) io.ReadWriteCloser {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/bbeamer41/crossbeam/internal/ai"
 	"github.com/bbeamer41/crossbeam/internal/bbs"
+	"github.com/bbeamer41/crossbeam/internal/identity"
 	"github.com/bbeamer41/crossbeam/internal/store"
 )
 
@@ -82,7 +83,26 @@ type session struct {
 	all      meter
 	told     time.Time
 	ai       *ai.Service
+	id       *identity.Service
+	// keys maps a 12-hex prefix to the 64-hex public key from the last
+	// chat advert heard for it.
+	keys map[string]string
+	// drafts are SEND posts that span several direct messages.
+	drafts map[string]*draft
 }
+
+// draft is a SEND that is still being typed, one message at a time.
+type draft struct {
+	text  string
+	start time.Time
+}
+
+const (
+	draftIdle  = 30 * time.Minute
+	draftMax   = 16
+	draftBytes = 300 << 10
+	keysMax    = 512
+)
 
 type meter struct {
 	start time.Time
@@ -101,6 +121,12 @@ func Session(ctx context.Context, rw io.ReadWriteCloser, st *store.Store, name s
 // sessionAI is Session with the AI assistant. A message that starts with
 // AI is one question when ai.mesh is on.
 func sessionAI(ctx context.Context, rw io.ReadWriteCloser, st *store.Store, name string, ann *announcer, assistant *ai.Service) error {
+	return sessionWith(ctx, rw, st, name, ann, assistant, nil)
+}
+
+// sessionWith is sessionAI with identity pinning and relayed posting. A
+// nil id leaves CALL, PIN, and SEND unknown, as before 0.11.0.
+func sessionWith(ctx context.Context, rw io.ReadWriteCloser, st *store.Store, name string, ann *announcer, assistant *ai.Service, id *identity.Service) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -108,7 +134,7 @@ func sessionAI(ctx context.Context, rw io.ReadWriteCloser, st *store.Store, name
 	if name == "" {
 		name = "BBS"
 	}
-	s := &session{rw: rw, st: st, name: name, ann: ann, seen: map[string]struct{}{}, ai: assistant}
+	s := &session{rw: rw, st: st, name: name, ann: ann, seen: map[string]struct{}{}, ai: assistant, id: id}
 	self, err := s.exchange(ctx, appStart(), respSelfInfo)
 	clearBytes(self)
 	if err != nil {
@@ -250,7 +276,17 @@ func (s *session) reply(ctx context.Context, frame []byte) error {
 		return nil
 	}
 	var out string
-	who := ai.Caller{Call: hex.EncodeToString(msg.prefix), Mesh: true, Via: "meshcore"}
+	prefix := hex.EncodeToString(msg.prefix)
+	who := ai.Caller{Call: prefix, Mesh: true, Via: "meshcore", Key: s.keys[prefix]}
+	if s.id != nil {
+		text, handled, silent := s.identityReply(ctx, prefix, msg.text)
+		if silent {
+			return nil
+		}
+		if handled {
+			return s.sendAll(ctx, msg.prefix, text)
+		}
+	}
 	if reply, ok := s.askAI(ctx, who, msg.text); ok {
 		out = reply
 	} else if greet, ok := meshGreeting(s.name, msg.text); ok {
@@ -260,16 +296,75 @@ func (s *session) reply(ctx context.Context, frame []byte) error {
 		out = greet
 	} else {
 		var buf strings.Builder
-		if _, err := bbs.Command(ctx, s.st, s.name, msg.text, &buf); err != nil {
+		if _, err := bbs.CommandWith(ctx, s.st, s.name, msg.text, &buf, bbs.Options{Relay: s.id != nil}); err != nil {
 			return err
 		}
 		out = buf.String()
 	}
+	return s.sendAll(ctx, msg.prefix, out)
+}
+
+// identityReply runs CALL, PIN, SEND, and a SEND still being typed. A
+// blocked identity gets nothing at all, not even the board. handled is
+// false when the message is for the station prompt or the assistant.
+func (s *session) identityReply(ctx context.Context, prefix, text string) (string, bool, bool) {
+	who := identity.Who{Network: identity.NetMesh, Address: prefix, FullKey: s.keys[prefix]}
+	if s.id.Blocked(ctx, who) {
+		delete(s.drafts, prefix)
+		return "", false, true
+	}
+	if d := s.drafts[prefix]; d != nil {
+		if time.Since(d.start) > draftIdle {
+			delete(s.drafts, prefix)
+		} else {
+			if strings.EqualFold(strings.TrimSpace(text), "/CANCEL") {
+				delete(s.drafts, prefix)
+				return "The post was dropped.", true, false
+			}
+			d.text += "\n" + text
+			if len(d.text) > draftBytes {
+				delete(s.drafts, prefix)
+				return "The post is too long and was dropped.", true, false
+			}
+			if !identity.Ended(text) {
+				return "", true, false
+			}
+			delete(s.drafts, prefix)
+			return s.id.Relay(ctx, who, d.text), true, false
+		}
+	}
+	if identity.IsSend(text) {
+		if reply, silent := s.id.CanPost(ctx, who); silent {
+			return "", false, true
+		} else if reply != "" {
+			return reply, true, false
+		}
+		head, _, _ := strings.Cut(text, "\n")
+		if _, ok := identity.ParseSend(head); !ok {
+			return identity.SendHelp, true, false
+		}
+		if identity.Ended(text) {
+			return s.id.Relay(ctx, who, text), true, false
+		}
+		if s.drafts == nil {
+			s.drafts = map[string]*draft{}
+		}
+		if len(s.drafts) >= draftMax {
+			return "The station is busy. Send the whole post in one message, ending with a line that is a single period.", true, false
+		}
+		s.drafts[prefix] = &draft{text: text, start: time.Now()}
+		return "Send the text in the next messages. End with a message that is a single period. Send /CANCEL to drop it.", true, false
+	}
+	reply, handled := s.id.Command(ctx, who, text)
+	return reply, handled, false
+}
+
+func (s *session) sendAll(ctx context.Context, prefix []byte, out string) error {
 	for _, part := range chunk(out) {
 		if part == "" {
 			continue
 		}
-		stop, err := s.sendPart(ctx, msg.prefix, part)
+		stop, err := s.sendPart(ctx, prefix, part)
 		if err != nil {
 			return err
 		}
@@ -306,7 +401,7 @@ func meshGreeting(name, line string) (string, bool) {
 		return "", false
 	}
 	switch strings.ToUpper(fields[0]) {
-	case "?", "HELP", "LIST", "L", "READ", "R", "BYE", "QUIT", "EXIT":
+	case "?", "HELP", "LIST", "L", "READ", "R", "BYE", "QUIT", "EXIT", "CALL", "PIN", "SEND", "POST":
 		return "", false
 	}
 	if strings.TrimSpace(name) == "" {
@@ -407,6 +502,20 @@ func (s *session) noteAdvert(frame []byte) {
 	if !chatAdvert(frame) {
 		return
 	}
+	// Bytes 1 to 32 of a chat advert push are the contact's public key.
+	// The first six are the prefix a direct message carries. The key is
+	// kept so a pin can tell two keys with the same prefix apart.
+	if s.keys == nil {
+		s.keys = map[string]string{}
+	}
+	if len(s.keys) >= keysMax {
+		for old := range s.keys {
+			delete(s.keys, old)
+			break
+		}
+	}
+	key := hex.EncodeToString(frame[1:33])
+	s.keys[key[:12]] = key
 	if len(s.adverts) >= 8 {
 		return
 	}
@@ -553,6 +662,11 @@ func Run(ctx context.Context, device string, st *store.Store, name string) {
 
 // RunAI is Run with the AI assistant.
 func RunAI(ctx context.Context, device string, st *store.Store, name string, assistant *ai.Service) {
+	RunWith(ctx, device, st, name, assistant, nil)
+}
+
+// RunWith is RunAI with identity pinning and relayed posting.
+func RunWith(ctx context.Context, device string, st *store.Store, name string, assistant *ai.Service, id *identity.Service) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -586,7 +700,7 @@ func RunAI(ctx context.Context, device string, st *store.Store, name string, ass
 			case <-stop:
 			}
 		}()
-		err = sessionAI(ctx, port, st, name, ann, assistant)
+		err = sessionWith(ctx, port, st, name, ann, assistant, id)
 		close(stop)
 		_ = port.Close()
 		if ctx.Err() != nil {
