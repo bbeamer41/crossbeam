@@ -238,9 +238,57 @@ The only values are `true` and `false`. The default is `false`. `ai.enabled` mus
 
 ## ai.require_approval
 
-When this is on, a MeshCore or Reticulum sender must be approved before a question reaches the model. The first message is held for you, and the sender is told once that it is waiting. A blocked sender gets no reply. Radio callers are not on this list: the license check already covers them. Leave this on.
+Retired in 0.11.0. A MeshCore or Reticulum user now sends CALL and a callsign once, and that pin is what lets them use the assistant. Senders you approved earlier keep access for identity.grace days, and senders you blocked stay blocked. See docs/identity.md. This switch no longer has an effect.
 
-The only values are `true` and `false`. The default is `true`. While it is on, an unknown MeshCore or Reticulum sender does not reach the model. The sender is added to a pending list of at most 200, and hears "Your request is waiting for sysop approval." at most once a day. A later message that day gets no reply. When the list is full, a new sender gets no reply and is not added. A blocked sender is ignored: no reply, and no new pending row. The lists are kept in `ai-senders.json` in the state directory, mode `0600`. Approve, block, or revoke a sender on the settings page, or with `crossbeam ai senders`. Revoke takes someone off the approved list, so the next message waits again. Turning this off leaves MeshCore and Reticulum as they were: `ai.mesh` and `ai.reticulum` still decide, and the blocked list is not checked. Radio callers are unchanged either way.
+The only values are `true` and `false`. The old `ai-senders.json` list is read once, the first time 0.11.0 starts: a blocked MeshCore or Reticulum sender becomes an identity block, an approved sender gets `identity.grace` days of AI access, and a pending sender is dropped. `crossbeam identity` and the Identities section of the panel replace `crossbeam ai senders`.
+
+## relay.daily
+
+How many bulletins one MeshCore or Reticulum identity may post through this station in a calendar day, counting posts held for review. The station relays them under its own callsign. Use a number from 0 to 50. 0 turns relayed posting off. An empty value is stored as 3.
+
+Counted per MeshCore or Reticulum identity on the station's local calendar day. A refused post does not count.
+
+## relay.body
+
+The most bytes of text one relayed post may have, not counting the attribution line Crossbeam adds. Use a number from 256 to 262144. An empty value is stored as 4096.
+
+Measured in bytes of UTF-8 text. The attribution line and the blank line after it are not counted. The whole bulletin still has to fit the forwarding limits.
+
+## relay.to_allow
+
+The bulletin categories a relayed post may use, separated by spaces or commas, such as ALL or ALL ARES. Leave it empty to allow any category. The default is ALL.
+
+Each entry is letters and digits, at most 12, the same as `bulletin.to`. A post that leaves out the category uses `bulletin.to` only when that value is on this list.
+
+## relay.at_allow
+
+The distributions a relayed post may use, separated by spaces or commas, such as TX NTX. Leave it empty to allow any distribution except the wide areas WW and USA. A list here is the only set allowed, and may include WW or USA if you add them.
+
+Each entry is letters, digits, dots, hashes, and hyphens, at most 40, the same as `bulletin.at`. The default is empty. A post that leaves out `@` uses `bulletin.at` only when that value is allowed. With the default `bulletin.at` of `WW`, a sender has to name an allowed area.
+
+## relay.banned_words
+
+Optional words a relayed post may not contain, added to the built-in profanity list. Separate words with spaces or commas. A word matches on its own.
+
+Words are letters, stored in lower case, and duplicates are dropped. The built-in list is the same one the AI assistant uses.
+
+## relay.review
+
+When this is on, every relayed post waits for you to approve it in the panel or with crossbeam relay approve before it becomes a bulletin. When it is off, a post that passes the checks is stored and goes out with the next bulletin forward.
+
+The only values are `true` and `false`. The default is `false`. A held post counts toward `relay.daily`. Rejecting it drops it. Approving it stores it as a bulletin under the station callsign.
+
+## identity.rf_challenge
+
+When this is on, a callsign claimed with CALL over MeshCore or Reticulum stays unproven until that station connects to this BBS over the packet radio, sends PIN to get a code, and sends PIN and the code from the same MeshCore or Reticulum identity. Posting and the AI assistant wait until then. Reading bulletins does not.
+
+The only values are `true` and `false`. The default is `false`. Crossbeam never calls out to prove a callsign. The station connects in over packet. A code is good for 30 minutes.
+
+## identity.grace
+
+MeshCore and Reticulum senders you approved for the AI assistant before 0.11.0 keep that access for this many days without sending CALL. Reminders start when 5 days are left, at most twice a day. Use a number from 0 to 365. An empty value is stored as 30.
+
+0 ends the old approvals at once. The grace rows are made once, the first time 0.11.0 starts. Grace does not allow posting.
 
 ## Command
 

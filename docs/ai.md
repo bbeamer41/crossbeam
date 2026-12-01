@@ -63,26 +63,11 @@ Telnet has no callsign, so a telnet caller cannot use the assistant.
 
 Each caller may ask `ai.hourly` questions an hour. At most two questions wait on the AI server at once. A third caller is told the server is busy. A down server, a timeout, or an error still uses one of those questions, so a stuck server is not hammered.
 
-## Approving MeshCore and Reticulum senders
+## MeshCore and Reticulum senders
 
-`ai.require_approval` is on by default. A MeshCore contact or a Reticulum sender must be on the approved list before a question reaches the model. Radio callers are not on this list. The license check already covers them, and this switch does not change who may use the assistant over AX.25.
+Since 0.11.0 a MeshCore or Reticulum user sends `CALL` and their callsign before using the assistant. A pinned identity may ask. Anyone else is told to send `CALL` first. A blocked callsign or identity gets no reply. See `docs/identity.md`.
 
-For a sender, the first `AI` message does not reach the model. The station replies once: "Your request is waiting for sysop approval." That reply is sent at most once a day. Another message the same day gets no reply. The sender stays in a pending list until you decide.
-
-For you, the pending list is on the settings page under AI senders, and in `crossbeam ai senders list`. Each row shows the network, the address, when the sender was first seen, and the first message, cut short so you can judge it. Approve lets them through. Block means every later message is ignored: no model, no waiting reply. Revoke takes someone off the approved list, so the next message waits for approval again. A blocked sender can be unblocked by approving them.
-
-The list holds at most 200 pending senders, in `ai-senders.json` in the state directory, mode `0600`. When it is full, a new sender is not added and gets no reply at all. The approved list and the blocked list are kept in that same file, so a block survives a restart.
-
-Turning `ai.require_approval` off makes MeshCore and Reticulum behave as they do with only `ai.mesh` and `ai.reticulum`. The blocked list is not checked while it is off.
-
-```text
-crossbeam ai senders list [--state DIR]
-crossbeam ai senders approve meshcore:ADDRESS [--state DIR]
-crossbeam ai senders deny reticulum:ADDRESS [--state DIR]
-crossbeam ai senders revoke meshcore:ADDRESS [--state DIR]
-```
-
-An id is the network, a colon, and the address. `list` shows pending, approved, and denied. Approving, blocking, and revoking are written to the AI log as control-operator events.
+`ai.require_approval` and `crossbeam ai senders` are retired. Senders approved before 0.11.0 keep access for `identity.grace` days, with a reminder to send `CALL` in the last five days. Radio callers are not affected; the license check still covers them.
 
 ## MeshCore
 
@@ -90,15 +75,17 @@ When `ai.mesh` is on, a MeshCore direct message that starts with `AI`, such as `
 
 The assistant remembers the last few questions from each contact for 30 minutes, so a follow-up such as `AI and on 2 meters?` makes sense. `AI /NEW` starts over, and `AI` alone explains how to use it. An answer is at most 400 characters, split the same way as a bulletin, and a question waits at most 45 seconds. The companion link handles one message at a time, so other MeshCore messages wait while a question is answered.
 
-MeshCore contacts are identified by their key, not a callsign, so `ai.users` does not apply. The hourly limit counts per contact. With `ai.require_approval` on, the contact must be approved first. See above.
+MeshCore contacts are identified by their key, not a callsign, so `ai.users` does not apply. The hourly limit counts per contact. The contact must be pinned with `CALL` first. See above.
 
 ## Reticulum
 
-When `ai.reticulum` is on, an LXMF message sent to the station that starts with `AI` gets an answer. LXMF is the message format of Reticulum. Sideband, NomadNet, and MeshChat send it. A message that does not start with `AI` is ignored. While `ai.reticulum` is off, every message is ignored and nothing is sent back.
+When `ai.reticulum` is on, an LXMF message sent to the station that starts with `AI` gets an answer. LXMF is the message format of Reticulum. Sideband, NomadNet, and MeshChat send it. While `ai.reticulum` is off, an `AI` message is ignored and nothing is sent back. A station prompt command such as `LIST` or `CALL` is answered either way; any other message is ignored.
 
 Crossbeam itself does not speak Reticulum. It keeps Reticulum in a separate program, as `docs/PLAN.md` says. A small bridge in `contrib/reticulum/crossbeam-lxmf-ai` runs Reticulum and LXMF. It announces an LXMF address with a display name such as `N0CALL AI`, passes each message whose first word is `AI` to the running Crossbeam over the local socket `ai.sock`, and sends the reply back over LXMF. Crossbeam makes every decision: the switch, the hourly limit, the filter, the log, and the station instructions are the same as on packet. The bridge keeps only a few of those messages in flight, so a burst is told the server is busy or is dropped, instead of being answered later.
 
-With `ai.require_approval` on, that sender must be approved first, the same way as a MeshCore contact. Until then the bridge sends back the one waiting sentence, or nothing if the sender is blocked, the pending list is full, or they already heard the waiting sentence today.
+That sender must be pinned with `CALL` first, the same way as a MeshCore contact. A blocked sender gets nothing back.
+
+The bridge also passes `LIST`, `READ`, `?`, `BYE`, `CALL`, `PIN`, and `SEND` to Crossbeam. Those work while `ai.enabled` or `ai.reticulum` is off, so a Reticulum user can read the board and post. See `docs/identity.md`.
 
 The bridge drops an LXMF message whose signature does not validate. That includes a message with a bad signature and a message that is unsigned or from a source the bridge cannot check. Only a validated signature is answered.
 
@@ -237,8 +224,9 @@ LM Studio and llama.cpp's `llama-server` also use `ai.backend` `openai`. Use the
 crossbeam ai key [--clear] [--state DIR]
 crossbeam ai test [QUESTION] [--state DIR]
 crossbeam ai log [-n COUNT] [--state DIR]
-crossbeam ai senders list|approve ID|deny ID|revoke ID [--state DIR]
 ```
+
+`crossbeam identity` and `crossbeam relay` replace `crossbeam ai senders`. See `docs/identity.md`.
 
 `ai test` sends one question with the saved settings, even while `ai.enabled` is off, and prints the answer or what to fix. It goes through the same filter and log as a caller's question. `ai log` prints the last entries of the AI log, 20 by default.
 
@@ -269,6 +257,6 @@ crossbeam ai senders list|approve ID|deny ID|revoke ID [--state DIR]
 | `ai.banned_words` | Extra banned words | empty |
 | `ai.mesh` | AI over MeshCore | `false` |
 | `ai.reticulum` | AI over Reticulum | `false` |
-| `ai.require_approval` | Approve MeshCore and Reticulum senders | `true` |
+| `ai.require_approval` | Old AI sender approval (retired) | `true` |
 
 Each one is described in `docs/settings.md`. A saved change applies to the next question. No restart is needed.

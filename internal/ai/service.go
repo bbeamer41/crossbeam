@@ -46,7 +46,25 @@ type Service struct {
 	threads  threads
 	bookMu   sync.Mutex
 	mem      *book
+	gate     Gate
+	board    Board
 }
+
+// Gate decides whether a MeshCore or Reticulum sender may reach the
+// model. When allow is false, note is the reply and an empty note means
+// no reply. When allow is true, a non-empty note is put before the answer.
+// It replaces the old ai.require_approval list when it is set.
+type Gate func(ctx context.Context, who Caller) (allow bool, note string)
+
+// Board answers a Reticulum message that is not an AI question, such as
+// LIST, READ, CALL, or SEND. ok is false when it is not a command.
+type Board func(ctx context.Context, from, text string) (reply string, ok bool)
+
+// SetGate installs the identity check for MeshCore and Reticulum senders.
+func (s *Service) SetGate(g Gate) { s.gate = g }
+
+// SetBoard installs the station prompt for Reticulum messages.
+func (s *Service) SetBoard(b Board) { s.board = b }
 
 // New returns the assistant. read is the settings reader, usually
 // store.Settings. dir is the state directory, which holds the key file

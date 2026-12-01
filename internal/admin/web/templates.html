@@ -127,47 +127,72 @@
 {{end}}
 <button type="submit">Save settings</button>
 </form>
-<section class="senders" id="ai-senders">
-<h2 class="group">AI senders</h2>
-<p class="help">A MeshCore or Reticulum sender waits here until you approve them. Radio callers are not on this list. A blocked sender gets no reply. Revoke makes an approved sender wait again.</p>
-<h3>Waiting for approval</h3>
-{{if not .Pending}}<p class="help">No one is waiting.</p>{{end}}
-{{range .Pending}}
-<form class="sender" method="post" action="/ai/senders">
+<section class="senders" id="identities">
+<h2 class="group">Identities</h2>
+<p class="help">A MeshCore or Reticulum user sends CALL and a callsign to pin it to their identity. One identity has one callsign, and a callsign is pinned once per network. A pinned identity may use the AI assistant and post through this station. A blocked callsign or identity gets no reply. The FCC tag is advisory. See docs/identity.md.</p>
+<h3>Pinned</h3>
+{{if not .Pins}}<p class="help">No one is pinned.</p>{{end}}
+{{range .Pins}}
+<form class="sender" method="post" action="/identity">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
-<input type="hidden" name="id" value="{{.ID}}">
-<p><strong>{{.Network}}</strong> {{.Address}}{{if .Name}} {{.Name}}{{end}}{{if not .Seen.IsZero}} <span class="card-meta">{{.Seen.UTC.Format "2006-01-02 15:04 UTC"}}</span>{{end}}</p>
-{{if .Text}}<p>{{.Text}}</p>{{end}}
+<input type="hidden" name="target" value="{{.Network}}:{{.Address}}">
+<p><strong>{{.Callsign}}</strong> {{.Network}}:{{.Address}} <span class="card-meta">{{.State}}, fcc {{.FCC}}, {{.PinnedAt.UTC.Format "2006-01-02 15:04 UTC"}}</span></p>
 <div class="actions">
-<button type="submit" name="op" value="approve">Approve</button>
-<button type="submit" name="op" value="deny" class="quiet">Block</button>
+<button type="submit" name="op" value="unpin" class="quiet">Unpin</button>
+<button type="submit" name="op" value="block" class="quiet">Block</button>
 </div>
 </form>
 {{end}}
-<h3>Approved</h3>
-{{if not .Approved}}<p class="help">No one is approved.</p>{{end}}
-{{range .Approved}}
-<form class="sender" method="post" action="/ai/senders">
-<input type="hidden" name="csrf" value="{{$.CSRF}}">
-<input type="hidden" name="id" value="{{.ID}}">
-<p><strong>{{.Network}}</strong> {{.Address}}{{if .Name}} {{.Name}}{{end}}{{if not .Seen.IsZero}} <span class="card-meta">{{.Seen.UTC.Format "2006-01-02 15:04 UTC"}}</span>{{end}}</p>
-<div class="actions">
-<button type="submit" name="op" value="revoke" class="quiet">Revoke</button>
-<button type="submit" name="op" value="deny" class="quiet">Block</button>
-</div>
+<form class="sender" method="post" action="/identity">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="op" value="pin">
+<div class="field"><label for="pin-target">Identity</label><input id="pin-target" name="target" type="text" placeholder="meshcore:a1b2c3d4e5f6 or reticulum:..." autocomplete="off" required></div>
+<div class="field"><label for="pin-call">Callsign</label><input id="pin-call" name="call" type="text" autocomplete="off" required></div>
+<div class="actions"><button type="submit">Pin</button></div>
 </form>
-{{end}}
 <h3>Blocked</h3>
-{{if not .Denied}}<p class="help">No one is blocked.</p>{{end}}
-{{range .Denied}}
-<form class="sender" method="post" action="/ai/senders">
+{{if not .IDBlocks}}<p class="help">No one is blocked.</p>{{end}}
+{{range .IDBlocks}}
+<form class="sender" method="post" action="/identity">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="target" value="{{if .Callsign}}{{.Callsign}}{{else}}{{.Network}}:{{.Address}}{{end}}">
+<p><strong>{{if .Callsign}}{{.Callsign}}{{else}}{{.Network}}:{{.Address}}{{end}}</strong>{{if .Reason}} {{.Reason}}{{end}} <span class="card-meta">{{.CreatedAt.UTC.Format "2006-01-02 15:04 UTC"}}</span></p>
+<div class="actions"><button type="submit" name="op" value="unblock">Unblock</button></div>
+</form>
+{{end}}
+<form class="sender" method="post" action="/identity">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="op" value="block">
+<div class="field"><label for="block-target">Callsign or identity</label><input id="block-target" name="target" type="text" autocomplete="off" required></div>
+<div class="field"><label for="block-reason">Reason</label><input id="block-reason" name="reason" type="text" autocomplete="off"></div>
+<div class="actions"><button type="submit" class="quiet">Block</button></div>
+</form>
+{{if .Grace}}
+<h3>AI grace</h3>
+<p class="help">Senders approved for the AI assistant before 0.11.0. They keep access until the date shown, or until they send CALL.</p>
+{{range .Grace}}<p>{{.Network}}:{{.Address}} <span class="card-meta">until {{.ExpiresAt.UTC.Format "2006-01-02"}}</span></p>{{end}}
+{{end}}
+</section>
+<section class="senders" id="relayed">
+<h2 class="group">Relayed posts</h2>
+<p class="help">Posts from pinned MeshCore and Reticulum users. They go out as this station with an attribution line. Held posts wait for you when relay.review is on. Kill removes a post from this station; a copy already forwarded stays at the peer.</p>
+{{if not .Relays}}<p class="help">No relayed posts.</p>{{end}}
+{{range .Relays}}
+<form class="sender" method="post" action="/relay">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="id" value="{{.ID}}">
-<p><strong>{{.Network}}</strong> {{.Address}}{{if .Name}} {{.Name}}{{end}}{{if not .Seen.IsZero}} <span class="card-meta">{{.Seen.UTC.Format "2006-01-02 15:04 UTC"}}</span>{{end}}</p>
+<p><strong>{{.ID}} {{.Title}}</strong> {{.To}} @ {{.At}} <span class="card-meta">{{.State}}, {{.Callsign}} {{.Network}}:{{.Address}}, {{.CreatedAt.UTC.Format "2006-01-02 15:04 UTC"}}</span></p>
+{{if eq .State "pending_review"}}<p>{{.Body}}</p>{{end}}
 <div class="actions">
-<button type="submit" name="op" value="approve">Unblock</button>
+{{if eq .State "pending_review"}}<button type="submit" name="op" value="approve">Approve</button>
+<button type="submit" name="op" value="reject" class="quiet">Reject</button>{{end}}
+{{if or (eq .State "queued") (eq .State "forwarded")}}<button type="submit" name="op" value="kill" class="quiet">Kill</button>{{end}}
 </div>
 </form>
+{{end}}
+{{if .IDLog}}
+<h3>Recent decisions</h3>
+{{range .IDLog}}<p class="card-meta">{{.At.UTC.Format "2006-01-02 15:04 UTC"}} {{.Decision}} {{.Callsign}} {{if .Network}}{{.Network}}:{{.Address}}{{end}}{{if .RelayID}} post {{.RelayID}}{{end}} {{.Detail}}</p>{{end}}
 {{end}}
 </section>
 {{end}}

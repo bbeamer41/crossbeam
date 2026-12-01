@@ -19,6 +19,7 @@ import (
 
 	"github.com/bbeamer41/crossbeam/internal/ai"
 	"github.com/bbeamer41/crossbeam/internal/article"
+	"github.com/bbeamer41/crossbeam/internal/identity"
 	"github.com/bbeamer41/crossbeam/internal/radio"
 	"github.com/bbeamer41/crossbeam/internal/settings"
 	"github.com/bbeamer41/crossbeam/internal/store"
@@ -83,9 +84,12 @@ type page struct {
 	RadioStatus string
 	RadioOK     bool
 	URLWarning  string
-	Pending     []ai.Sender
-	Approved    []ai.Sender
-	Denied      []ai.Sender
+	// Identities and relayed posts, on the settings page.
+	Pins     []store.Pin
+	IDBlocks []store.Block
+	Grace    []store.Grace
+	Relays   []store.RelayPost
+	IDLog    []store.Audit
 	// Starting is true until the station callsign is saved. The panel
 	// then shows the first steps and still lists every setting.
 	Starting bool
@@ -167,8 +171,10 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request, local bool) {
 		a.settingsPage(w, r, local, "")
 	case r.URL.Path == "/settings" && r.Method == http.MethodPost:
 		a.settingsPost(w, r, local)
-	case r.URL.Path == "/ai/senders" && r.Method == http.MethodPost:
-		a.sendersPost(w, r, local)
+	case r.URL.Path == "/identity" && r.Method == http.MethodPost:
+		a.identityPost(w, r, local)
+	case r.URL.Path == "/relay" && r.Method == http.MethodPost:
+		a.relayPost(w, r, local)
 	case r.URL.Path == "/compose" && r.Method == http.MethodGet:
 		a.composeGet(w, r, local)
 	case r.URL.Path == "/compose" && r.Method == http.MethodPost:
@@ -596,9 +602,14 @@ func (a *app) settingsPage(w http.ResponseWriter, r *http.Request, local bool, m
 	if a.radio != nil {
 		note, radioOK = a.radio.Status()
 	}
-	lists, listErr := ai.LoadSenders(a.st.Dir())
-	if listErr != nil && msg == "" {
-		msg = "The AI sender list could not be read."
+	ctx := r.Context()
+	pins, err1 := a.st.Pins(ctx)
+	blocks, err2 := a.st.Blocks(ctx)
+	grace, err3 := a.st.GraceRows(ctx)
+	relays, err4 := a.st.RelayPosts(ctx, 50)
+	idlog, err5 := a.st.AuditLog(ctx, 30)
+	if errors.Join(err1, err2, err3, err4, err5) != nil && msg == "" {
+		msg = "The identity list could not be read."
 		status = http.StatusBadRequest
 	}
 	a.render(w, status, page{
@@ -616,35 +627,72 @@ func (a *app) settingsPage(w http.ResponseWriter, r *http.Request, local bool, m
 		Starting:    needsCallsign(current),
 		RadioNext:   show,
 		RadioQuiet:  quiet,
-		Pending:     lists.Pending,
-		Approved:    lists.Approved,
-		Denied:      lists.Denied,
+		Pins:        pins,
+		IDBlocks:    blocks,
+		Grace:       grace,
+		Relays:      relays,
+		IDLog:       idlog,
 	})
 }
 
-func (a *app) sendersPost(w http.ResponseWriter, r *http.Request, local bool) {
+// identityPost pins, unpins, blocks, or unblocks from the Identities
+// section. The rules are the same as crossbeam identity.
+func (a *app) identityPost(w http.ResponseWriter, r *http.Request, local bool) {
 	if _, ok := a.requireChange(w, r, local, false); !ok {
 		return
 	}
-	id := strings.TrimSpace(r.PostFormValue("id"))
-	svc := ai.New(a.st.Settings, a.st.Dir())
+	ids := identity.New(a.st, nil)
+	ctx := r.Context()
+	target := strings.TrimSpace(r.PostFormValue("target"))
 	var err error
 	switch r.PostFormValue("op") {
-	case "approve":
-		err = svc.Approve(id)
-	case "deny":
-		err = svc.Deny(id)
-	case "revoke":
-		err = svc.Revoke(id)
+	case "pin":
+		_, err = ids.SysopPin(ctx, target, r.PostFormValue("call"))
+	case "unpin":
+		_, err = ids.Unpin(ctx, target)
+	case "block":
+		_, err = ids.Block(ctx, target, strings.TrimSpace(r.PostFormValue("reason")))
+	case "unblock":
+		_, err = ids.Unblock(ctx, target)
 	default:
-		a.settingsPage(w, r, local, "That sender action is not known.")
+		a.settingsPage(w, r, local, "That identity action is not known.")
 		return
 	}
 	if err != nil {
 		a.settingsPage(w, r, local, cleanErr(err))
 		return
 	}
-	http.Redirect(w, r, "/settings#ai-senders", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings#identities", http.StatusSeeOther)
+}
+
+// relayPost approves, rejects, or kills a relayed post.
+func (a *app) relayPost(w http.ResponseWriter, r *http.Request, local bool) {
+	if _, ok := a.requireChange(w, r, local, false); !ok {
+		return
+	}
+	id, perr := strconv.ParseInt(strings.TrimSpace(r.PostFormValue("id")), 10, 64)
+	if perr != nil || id < 1 {
+		a.settingsPage(w, r, local, "That post is not known.")
+		return
+	}
+	ids := identity.New(a.st, nil)
+	var err error
+	switch r.PostFormValue("op") {
+	case "approve":
+		_, err = ids.ApproveRelay(r.Context(), id)
+	case "reject":
+		_, err = ids.RejectRelay(r.Context(), id)
+	case "kill":
+		_, err = ids.KillRelay(r.Context(), id)
+	default:
+		a.settingsPage(w, r, local, "That post action is not known.")
+		return
+	}
+	if err != nil {
+		a.settingsPage(w, r, local, cleanErr(err))
+		return
+	}
+	http.Redirect(w, r, "/settings#relayed", http.StatusSeeOther)
 }
 
 func (a *app) settingsPost(w http.ResponseWriter, r *http.Request, local bool) {

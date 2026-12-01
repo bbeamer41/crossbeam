@@ -87,10 +87,23 @@ func (s *Service) Message(ctx context.Context, who Caller, text string) (string,
 	if err != nil {
 		return "The AI assistant is not available.", true
 	}
+	gated := s.gate != nil && (who.Mesh || who.Reticulum)
+	allow, note := true, ""
+	if gated {
+		// A blocked sender hears nothing, not even that AI is off.
+		allow, note = s.gate(ctx, who)
+		if !allow && note == "" {
+			return "", true
+		}
+	}
 	if ok, why := cfg.Allowed(who); !ok {
 		return why, true
 	}
-	if cfg.RequireApproval && (who.Mesh || who.Reticulum) {
+	if gated {
+		if !allow {
+			return note, true
+		}
+	} else if cfg.RequireApproval && (who.Mesh || who.Reticulum) {
 		reply, allow, err := s.screen(who, text)
 		if err != nil {
 			log.Printf("crossbeam: ai sender list could not be read")
@@ -124,6 +137,9 @@ func (s *Service) Message(ctx context.Context, who Caller, text string) (string,
 		s.threads.put(key, trimHistory(append(history,
 			Message{Role: "user", Content: question},
 			Message{Role: "assistant", Content: r.text})), s.now())
+	}
+	if note != "" {
+		return note + "\n" + r.text, true
 	}
 	return r.text, true
 }

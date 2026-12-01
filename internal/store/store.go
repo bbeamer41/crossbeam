@@ -32,7 +32,7 @@ const (
 	minPasswordRunes = 8
 	maxPasswordBytes = 72
 	sessionHours     = 12
-	schemaVersion    = 1
+	schemaVersion    = 2
 	// passwordMatchRule is the repeated-entry rule. ValidatePassword does
 	// not see both entries, so the form and the command check it themselves.
 	passwordMatchRule = "Type the same password in both boxes."
@@ -185,7 +185,10 @@ func (s *Store) migrate(ctx context.Context) error {
 	var name string
 	err := s.db.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_meta'`).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
-		return s.create(ctx)
+		if err := s.create(ctx); err != nil {
+			return err
+		}
+		return s.upgradeV2(ctx)
 	}
 	if err != nil {
 		return err
@@ -194,10 +197,14 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err := s.db.QueryRowContext(ctx, `SELECT version FROM schema_meta LIMIT 1`).Scan(&version); err != nil {
 		return err
 	}
-	if version != schemaVersion {
+	switch version {
+	case 1:
+		return s.upgradeV2(ctx)
+	case schemaVersion:
+		return nil
+	default:
 		return fmt.Errorf("state database version %d is not supported", version)
 	}
-	return nil
 }
 
 func (s *Store) create(ctx context.Context) error {
@@ -625,6 +632,11 @@ type ArticleIn struct {
 	Created string
 	Body    string
 	Now     time.Time
+	// To and At are the bulletin category and distribution for this
+	// article. Empty uses bulletin.to and bulletin.at when it is
+	// forwarded. They are written on insert only; an edit keeps them.
+	To string
+	At string
 }
 
 // SavedArticle is one row.
@@ -681,11 +693,15 @@ func (s *Store) SaveArticle(ctx context.Context, in ArticleIn) (SavedArticle, er
 		return SavedArticle{}, err
 	}
 	created := canonical.Created.Format(time.RFC3339)
+	to, at, err := routeOf(in.To, in.At)
+	if err != nil {
+		return SavedArticle{}, err
+	}
 	if in.RowID == 0 {
 		res, err := s.db.ExecContext(ctx, `
-INSERT INTO articles (bulletin_id, title, author, created, body)
-VALUES (?, ?, ?, ?, ?)
-`, canonical.ID, canonical.Title, canonical.Author, created, canonical.Body)
+INSERT INTO articles (bulletin_id, title, author, created, body, bulletin_to, bulletin_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+`, canonical.ID, canonical.Title, canonical.Author, created, canonical.Body, to, at)
 		if err != nil {
 			if isUnique(err) {
 				return SavedArticle{}, ErrDuplicateID{}
@@ -914,12 +930,16 @@ type BulletinSource struct {
 	Author    string
 	Created   time.Time
 	BodyBytes int
+	// To and At are this article's category and distribution. Empty
+	// means the station's bulletin.to and bulletin.at.
+	To string
+	At string
 }
 
 // BulletinSources returns every row oldest first, without bodies.
 func (s *Store) BulletinSources(ctx context.Context) ([]BulletinSource, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT row_id, bulletin_id, title, author, created, LENGTH(CAST(body AS BLOB))
+SELECT row_id, bulletin_id, title, author, created, LENGTH(CAST(body AS BLOB)), bulletin_to, bulletin_at
 FROM articles
 ORDER BY row_id ASC
 `)
@@ -931,7 +951,7 @@ ORDER BY row_id ASC
 	for rows.Next() {
 		var src BulletinSource
 		var created string
-		if err := rows.Scan(&src.RowID, &src.ID, &src.Title, &src.Author, &created, &src.BodyBytes); err != nil {
+		if err := rows.Scan(&src.RowID, &src.ID, &src.Title, &src.Author, &created, &src.BodyBytes, &src.To, &src.At); err != nil {
 			return nil, err
 		}
 		parsed, err := time.Parse(time.RFC3339, created)
@@ -958,7 +978,12 @@ func (s *Store) DeleteArticle(ctx context.Context, rowID int64) error {
 	if rowID <= 0 {
 		return ErrNotFound
 	}
-	res, err := s.db.ExecContext(ctx, `DELETE FROM articles WHERE row_id = ?`, rowID)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `DELETE FROM articles WHERE row_id = ?`, rowID)
 	if err != nil {
 		return err
 	}
@@ -968,6 +993,14 @@ func (s *Store) DeleteArticle(ctx context.Context, rowID int64) error {
 	}
 	if n == 0 {
 		return ErrNotFound
+	}
+	// A relayed post whose article the sysop deleted is killed.
+	if _, err := tx.ExecContext(ctx, `UPDATE relay_posts SET state = ?, detail = 'article deleted' WHERE article_row_id = ? AND state IN (?, ?)`,
+		RelayKilled, rowID, RelayQueued, RelayForwarded); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
 	}
 	s.tighten()
 	return nil

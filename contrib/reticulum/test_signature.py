@@ -38,6 +38,14 @@ class CommandTest(unittest.TestCase):
         self.assertFalse(ok(""))
         self.assertFalse(ok(None))
 
+    def test_station_commands_are_forwarded(self):
+        ok = self.bridge.is_station_command
+        for text in ("LIST", "list", "L", "READ 12", "r 3", "?", "HELP", "BYE",
+                     "CALL K5ABC", "PIN ABCD-EFGH", "SEND ALL @ TX Net\nhello\n.", "POST x"):
+            self.assertTrue(ok(text), text)
+        for text in ("LISTEN", "CALLSIGN", "SENDING", "hello", "", None, "AI what"):
+            self.assertFalse(ok(text), text)
+
     def test_private_write_uses_mode_0600(self):
         def write(path):
             with open(path, "wb") as handle:

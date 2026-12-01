@@ -26,6 +26,7 @@ import (
 	"github.com/bbeamer41/crossbeam/internal/ax25"
 	"github.com/bbeamer41/crossbeam/internal/bulletin"
 	"github.com/bbeamer41/crossbeam/internal/fcc"
+	"github.com/bbeamer41/crossbeam/internal/identity"
 	"github.com/bbeamer41/crossbeam/internal/link"
 	"github.com/bbeamer41/crossbeam/internal/meshcore"
 	"github.com/bbeamer41/crossbeam/internal/page"
@@ -106,7 +107,17 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		return 1
 	}
 	assistant := ai.New(st.Settings, st.Dir())
-	node, err := startLink(ctx, st, assistant, running.SocketPath, mode, fs, *linkFlag, *peersFlag, *kissFlag, *telnetFlag, *telnetPeersFlag, *fbbFlag, *fbbPeersFlag)
+	// One FCC client serves the radio advisory and the identity tag, so
+	// both share one copy of the weekly file.
+	license := fcc.New()
+	ids := identity.New(st, license.Active)
+	if approved, blocked, err := ids.ImportLegacy(ctx, st.Dir()); err != nil {
+		fmt.Fprintf(stderr, "crossbeam: ai sender import: %s\n", err)
+	} else if approved+blocked > 0 {
+		fmt.Fprintf(stdout, "identity import: %d approved sender(s) in grace, %d blocked\n", approved, blocked)
+	}
+	wireIdentity(assistant, ids, st, func(ctx context.Context) string { return stationName(ctx, st) })
+	node, err := startLink(ctx, st, assistant, ids, license, running.SocketPath, mode, fs, *linkFlag, *peersFlag, *kissFlag, *telnetFlag, *telnetPeersFlag, *fbbFlag, *fbbPeersFlag)
 	if err != nil {
 		running.Close()
 		fmt.Fprintf(stderr, "crossbeam: %s\n", err)
@@ -175,18 +186,12 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		fmt.Fprintf(stdout, "ai bridge socket %s\n", bridgePath)
 	}
 	if device := strings.TrimSpace(current[settings.KeyMesh]); device != "" {
-		name := strings.TrimSpace(current[settings.KeyCallsign])
-		if name == "" {
-			name = strings.TrimSpace(current[settings.KeyName])
-		}
-		if name == "" {
-			name = "BBS"
-		}
+		name := stationName(ctx, st)
 		meshCtx, meshCancel := context.WithCancel(ctx)
 		meshDone := make(chan struct{})
 		go func() {
 			defer close(meshDone)
-			meshcore.RunAI(meshCtx, device, st, name, assistant)
+			meshcore.RunWith(meshCtx, device, st, name, assistant, ids)
 		}()
 		defer func() {
 			meshCancel()
@@ -216,7 +221,23 @@ func packetPortsConfigured(current map[string]string) bool {
 	return false
 }
 
-func startLink(ctx context.Context, st *store.Store, assistant *ai.Service, socketPath string, mode os.FileMode, fs *flag.FlagSet, linkFlag, peersFlag, kissFlag, telnetFlag, telnetPeersFlag, fbbFlag, fbbPeersFlag string) (*link.Node, error) {
+// stationName is the name on the MeshCore and Reticulum prompt.
+func stationName(ctx context.Context, st *store.Store) string {
+	current, err := st.Settings(ctx)
+	if err != nil {
+		return "BBS"
+	}
+	name := strings.TrimSpace(current[settings.KeyCallsign])
+	if name == "" {
+		name = strings.TrimSpace(current[settings.KeyName])
+	}
+	if name == "" {
+		name = "BBS"
+	}
+	return name
+}
+
+func startLink(ctx context.Context, st *store.Store, assistant *ai.Service, ids *identity.Service, fccClient *fcc.Client, socketPath string, mode os.FileMode, fs *flag.FlagSet, linkFlag, peersFlag, kissFlag, telnetFlag, telnetPeersFlag, fbbFlag, fbbPeersFlag string) (*link.Node, error) {
 	current, err := st.Settings(ctx)
 	if err != nil {
 		return nil, err
@@ -303,7 +324,7 @@ func startLink(ctx context.Context, st *store.Store, assistant *ai.Service, sock
 	}
 	var license func(context.Context, string) (bool, error)
 	if kissAddr != "" {
-		license = fcc.New().Active
+		license = fccClient.Active
 	}
 	return link.Listen(link.Config{
 		Bind:         bind,
@@ -317,7 +338,7 @@ func startLink(ctx context.Context, st *store.Store, assistant *ai.Service, sock
 		Peers:        peersText,
 		TerminalPath: filepath.Join(filepath.Dir(socketPath), "terminal.sock"),
 		TerminalMode: mode,
-		Handler:      bulletin.AnswerAI(st, call, assistant),
+		Handler:      bulletin.AnswerWith(st, call, assistant, ids.IssueChallenge),
 		ForwardReady: func(ctx context.Context) error {
 			return bulletin.Check(ctx, st, call)
 		},

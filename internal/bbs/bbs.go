@@ -25,10 +25,19 @@ const helpText = "Commands:\r" +
 
 const aiHelp = "AI       Chat with the AI assistant\r"
 
+// relayHelp is listed for MeshCore and Reticulum users. Those commands
+// are run by internal/identity, not here.
+const relayHelp = "CALL c   Pin your callsign to this identity\r" +
+	"SEND     Post a bulletin, relayed by this station\r" +
+	"PIN code Finish the RF check, when it is on\r"
+
 // Options are the station prompt features that change per session.
 type Options struct {
 	// AI lists the AI command in the help.
 	AI bool
+	// Relay lists CALL, SEND, and PIN, for a MeshCore or Reticulum user.
+	// The packet prompt leaves it off.
+	Relay bool
 }
 
 // Command runs one prompt line. bye is true after BYE, QUIT, or EXIT.
@@ -58,10 +67,14 @@ func CommandWith(ctx context.Context, st *store.Store, name, line string, w io.W
 		if len(fields) != 1 {
 			return false, writeAll(w, "Unknown command. Send ? for help.\r"+prompt)
 		}
-		help := helpText
-		if opt.AI {
-			help = strings.TrimSuffix(helpText, "BYE      Disconnect\r") + aiHelp + "BYE      Disconnect\r"
+		help := strings.TrimSuffix(helpText, "BYE      Disconnect\r")
+		if opt.Relay {
+			help += relayHelp
 		}
+		if opt.AI {
+			help += aiHelp
+		}
+		help += "BYE      Disconnect\r"
 		return false, writeAll(w, help+prompt)
 	case "BYE", "QUIT", "EXIT":
 		if len(fields) != 1 {

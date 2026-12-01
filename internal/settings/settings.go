@@ -229,7 +229,7 @@ var Schema = append([]Field{
 		Kind:     KindLine,
 		MaxRunes: 256,
 	},
-}, aiFields...)
+}, append(aiFields, identityFields...)...)
 
 // Defaults returns a copy of the default value for every key.
 func Defaults() map[string]string {
@@ -300,6 +300,9 @@ func Validate(values map[string]string) (map[string]string, error) {
 		return nil, err
 	}
 	if err := validateAI(out); err != nil {
+		return nil, err
+	}
+	if err := validateIdentity(out); err != nil {
 		return nil, err
 	}
 	return out, nil

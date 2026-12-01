@@ -24,6 +24,9 @@ import (
 const SocketName = "ai.sock"
 
 const (
+	// maxBoardText is the longest board message: a relayed post at the
+	// largest relay.body the bridge line can carry.
+	maxBoardText  = 12 << 10
 	maxBridgeLine = 16 << 10
 	bridgeIdle    = 10 * time.Minute
 )
@@ -37,9 +40,9 @@ type BridgeRequest struct {
 }
 
 // BridgeReply is the answer, one JSON object per line. Ignore is true
-// when the bridge should not reply at all: the text did not start with
-// AI, the assistant is off for Reticulum, or the sender is waiting,
-// blocked, or otherwise not answered.
+// when the bridge should not reply at all: the text is neither AI nor a
+// station prompt command, the assistant is off for Reticulum, or the
+// sender is blocked or otherwise not answered.
 type BridgeReply struct {
 	Reply  string `json:"reply,omitempty"`
 	Ignore bool   `json:"ignore,omitempty"`
@@ -149,10 +152,19 @@ func (s *Service) Bridge(ctx context.Context, req BridgeRequest) BridgeReply {
 	if !lxmfAddress(from) {
 		return BridgeReply{Error: "from must be an LXMF address in hex"}
 	}
-	if len(req.Text) > 4096 {
-		return BridgeReply{Ignore: true}
-	}
 	if !IsCommand(req.Text) {
+		// LIST, READ, CALL, SEND, and the rest of the station prompt. A
+		// relayed post can be longer than an AI question.
+		if s.board == nil || len(req.Text) > maxBoardText {
+			return BridgeReply{Ignore: true}
+		}
+		reply, ok := s.board(ctx, from, req.Text)
+		if !ok || strings.TrimSpace(reply) == "" {
+			return BridgeReply{Ignore: true}
+		}
+		return BridgeReply{Reply: reply}
+	}
+	if len(req.Text) > 4096 {
 		return BridgeReply{Ignore: true}
 	}
 	cfg, err := s.Config(ctx)

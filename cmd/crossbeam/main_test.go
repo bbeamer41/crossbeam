@@ -79,46 +79,19 @@ func TestAIKeyAndLog(t *testing.T) {
 	}
 }
 
-func TestAISendersCommand(t *testing.T) {
+func TestAISendersIsRetired(t *testing.T) {
 	dir := t.TempDir()
 	st, err := store.Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	st.Close()
-	stdout, stderr, code := capture([]string{"ai", "senders", "list", "--state", dir})
-	if code != 0 || !strings.Contains(stdout, "Pending") || !strings.Contains(stdout, "Approved") || !strings.Contains(stdout, "Denied") || !strings.Contains(stdout, "(none)") {
-		t.Fatalf("list %d %q %q", code, stdout, stderr)
+	_, stderr, code := capture([]string{"ai", "senders", "list", "--state", dir})
+	if code != 2 || !strings.Contains(stderr, "crossbeam identity") {
+		t.Fatalf("senders %d %q", code, stderr)
 	}
-	stdout, stderr, code = capture([]string{"ai", "senders", "approve", "MeshCore:A1B2", "--state", dir})
-	if code != 0 || !strings.Contains(stdout, "Approved meshcore:a1b2.") {
-		t.Fatalf("approve %d %q %q", code, stdout, stderr)
-	}
-	stdout, stderr, code = capture([]string{"ai", "senders", "deny", "reticulum:0123456789abcdef0123456789abcdef", "--state", dir})
-	if code != 0 || !strings.Contains(stdout, "Blocked reticulum:0123456789abcdef0123456789abcdef.") {
-		t.Fatalf("deny %d %q %q", code, stdout, stderr)
-	}
-	stdout, stderr, code = capture([]string{"ai", "senders", "list", "--state", dir})
-	if code != 0 || !strings.Contains(stdout, "meshcore a1b2") || !strings.Contains(stdout, "reticulum 0123456789abcdef0123456789abcdef") {
-		t.Fatalf("listed %q", stdout)
-	}
-	stdout, stderr, code = capture([]string{"ai", "senders", "revoke", "meshcore:a1b2", "--state", dir})
-	if code != 0 || !strings.Contains(stdout, "Revoked meshcore:a1b2.") {
-		t.Fatalf("revoke %d %q %q", code, stdout, stderr)
-	}
-	_, stderr, code = capture([]string{"ai", "senders", "revoke", "meshcore:a1b2", "--state", dir})
-	if code != 1 || !strings.Contains(stderr, "not approved") {
-		t.Fatalf("second revoke %d %q", code, stderr)
-	}
-	_, stderr, code = capture([]string{"ai", "senders", "approve", "radio:W5ABC", "--state", dir})
-	if code != 2 || !strings.Contains(stderr, "meshcore:") {
-		t.Fatalf("bad id %d %q", code, stderr)
-	}
-	if _, _, code = capture([]string{"help"}); code != 0 {
-		t.Fatal(code)
-	}
-	stdout, _, code = capture([]string{"help"})
-	if !strings.Contains(stdout, "ai senders") {
+	stdout, _, code := capture([]string{"help"})
+	if code != 0 || strings.Contains(stdout, "ai senders") || !strings.Contains(stdout, "crossbeam identity") || !strings.Contains(stdout, "crossbeam relay") {
 		t.Fatalf("help %q", stdout)
 	}
 }

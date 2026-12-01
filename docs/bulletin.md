@@ -14,7 +14,7 @@ crossbeam bulletin send W1AW-1 --state /var/lib/crossbeam
 
 With the systemd layout the terminal socket is `/run/crossbeam/terminal.sock`. `--socket` selects that path. The command waits until the exchange finishes and prints `sent N received N`. Stopping the command closes the forward and releases the callsign, including while the link is still connecting. A second run sends the same articles again. The peer answers `-` for a bulletin id it already has, and nothing new is stored.
 
-`bulletin.to` and `bulletin.at` set the category and the distribution. The defaults are `ALL` and `WW`.
+`bulletin.to` and `bulletin.at` set the category and the distribution. The defaults are `ALL` and `WW`. A post relayed for a MeshCore or Reticulum user keeps the category and area that user chose within `relay.to_allow` and `relay.at_allow`, and its From is this station. See `docs/identity.md`.
 
 An incoming forward, on AX/UDP, telnet, or FBB TCP, is accepted only from a listed peer. An unlisted caller can still send `?`, `LIST`, `READ`, and `BYE`. A forward from anyone else is answered with `FQ` and is not stored. The author of a stored bulletin is still the sender field of the proposal. The log names the bulletin id and the author of every bulletin this station stores and every bulletin the peer accepts. A refusal names the sender from the proposal, including when the station id arrived first. The station that runs `crossbeam bulletin send` writes those lines too, and it writes a failure to connect.
 
