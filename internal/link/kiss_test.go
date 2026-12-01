@@ -88,18 +88,25 @@ func TestKissUIAndDigipeatDoNotOpenASession(t *testing.T) {
 	if _, err := conn.Write(otherPort); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conn.Write(kiss.Encode(kiss.CmdData, sabm.EncodeBody())); err != nil {
-		t.Fatal(err)
+	// The digipeated SABM, the beacons, and the SABM on another port get
+	// no answer at all.
+	quiet := readKissUntil(t, conn, dec, 400*time.Millisecond, func([]kiss.Frame) bool { return false })
+	if n := countUA(quiet); n != 0 {
+		t.Fatalf("ua count before the direct SABM %d", n)
 	}
-	time.Sleep(40 * time.Millisecond)
-	if _, err := conn.Write(kiss.Encode(kiss.CmdData, sabm.EncodeBody())); err != nil {
-		t.Fatal(err)
-	}
+	// A direct SABM on port 0 opens one session. The FCC lookup is
+	// advisory, so the first SABM is answered. It is sent again only if
+	// the radio was not ready yet, and the loop stops at the first UA.
 	uas := 0
-	_ = readKissUntil(t, conn, dec, 2*time.Second, func(all []kiss.Frame) bool {
-		uas = countUA(all)
-		return uas > 0
-	})
+	for try := 0; try < 4 && uas == 0; try++ {
+		if _, err := conn.Write(kiss.Encode(kiss.CmdData, sabm.EncodeBody())); err != nil {
+			t.Fatal(err)
+		}
+		_ = readKissUntil(t, conn, dec, 500*time.Millisecond, func(all []kiss.Frame) bool {
+			uas = countUA(all)
+			return uas > 0
+		})
+	}
 	if uas != 1 {
 		t.Fatalf("ua count %d", uas)
 	}
