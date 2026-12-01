@@ -267,6 +267,22 @@ func TestSocketModeStaysOutOfTheStateDir(t *testing.T) {
 	}
 }
 
+func TestServeStoppedWhileStartingExitsZero(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	sock := filepath.Join(t.TempDir(), "crossbeam.sock")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var out lockedBuffer
+	var errb lockedBuffer
+	code := run(ctx, []string{"serve", "--state", dir, "--listen", "127.0.0.1:0", "--socket", sock}, strings.NewReader(""), &out, &errb)
+	if code != 0 || errb.String() != "" {
+		t.Fatalf("stopped serve code=%d stdout=%q stderr=%q", code, out.String(), errb.String())
+	}
+	if _, err := os.Stat(sock); !os.IsNotExist(err) {
+		t.Fatalf("stopped serve left a socket: %v", err)
+	}
+}
+
 func TestDefaultPortsWaitForCallsign(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "state")
 	stdout, stderr, code := captureIn(context.Background(), []string{"sysop", "password", "--state", dir}, strings.NewReader("test-password-1\ntest-password-1\n"))

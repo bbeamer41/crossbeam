@@ -91,8 +91,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	*socket = sock
 	has, err := st.HasPassword(ctx)
 	if err != nil {
-		fmt.Fprintf(stderr, "crossbeam: %s\n", err)
-		return 1
+		return serveFailed(ctx, stderr, err)
 	}
 	tuner := radio.New()
 	defer tuner.Close()
@@ -103,8 +102,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		Radio:      tuner,
 	})
 	if err != nil {
-		fmt.Fprintf(stderr, "crossbeam: %s\n", err)
-		return 1
+		return serveFailed(ctx, stderr, err)
 	}
 	assistant := ai.New(st.Settings, st.Dir())
 	// One FCC client serves the radio advisory and the identity tag, so
@@ -120,8 +118,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	node, err := startLink(ctx, st, assistant, ids, license, running.SocketPath, mode, fs, *linkFlag, *peersFlag, *kissFlag, *telnetFlag, *telnetPeersFlag, *fbbFlag, *fbbPeersFlag)
 	if err != nil {
 		running.Close()
-		fmt.Fprintf(stderr, "crossbeam: %s\n", err)
-		return 1
+		return serveFailed(ctx, stderr, err)
 	}
 	if node != nil {
 		defer node.Close()
@@ -148,8 +145,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	current, err := st.Settings(ctx)
 	if err != nil {
 		running.Close()
-		fmt.Fprintf(stderr, "crossbeam: %s\n", err)
-		return 1
+		return serveFailed(ctx, stderr, err)
 	}
 	if node == nil && strings.TrimSpace(current[settings.KeyCallsign]) == "" && packetPortsConfigured(current) {
 		fmt.Fprintln(stdout, "telnet and forwarding wait until the callsign is saved")
@@ -206,10 +202,20 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	}
 	err = waitServe(ctx, running)
 	if err != nil {
-		fmt.Fprintf(stderr, "crossbeam: %s\n", err)
-		return 1
+		return serveFailed(ctx, stderr, err)
 	}
 	return 0
+}
+
+// serveFailed reports a serve error. A stop that arrives while serve is
+// still starting cancels whatever step is running, and that step's error
+// is the stop, not a failure, so serve exits 0 as it does once running.
+func serveFailed(ctx context.Context, stderr io.Writer, err error) int {
+	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		return 0
+	}
+	fmt.Fprintf(stderr, "crossbeam: %s\n", err)
+	return 1
 }
 
 func packetPortsConfigured(current map[string]string) bool {
