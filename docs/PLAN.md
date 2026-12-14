@@ -18,7 +18,7 @@ On amateur packet, articles travel as readable text. The bridge does not put Ret
 
 Graywolf is the only supported modem. The mode is 1200 baud AFSK. Crossbeam speaks KISS to Graywolf and owns the node, the mailbox, and the bridge. Hamlib can set the frequency and mode of a plugged-in radio. It does not modulate audio and it does not key the transmitter.
 
-9600 baud is not a supported mode. There is no 9600 port profile, test, or setup screen. The KISS port does not contain a modem, so a different TNC can be attached later without rewriting the node. The documented radio path is Graywolf at 1200 baud.
+9600 baud is not a supported mode. There is no 9600 port profile, test, or setup screen. The KISS port does not contain a modem, so a hardware TNC can be attached as TCP KISS or as a serial KISS device. The sound-modem path is Graywolf at 1200 baud. The panel wizard is the operator path. The manual modem pages stay in `docs/graywolf.md`.
 
 APRS stays in Graywolf and is outside Crossbeam.
 
@@ -30,7 +30,7 @@ The article is the center. The canonical fields and the two renderings are speci
 
 ## Status
 
-Goals 1-8 and 10 are in this tree. Goal 9 waits. BPQ chat linking and a Winlink RMS gateway stay deferred. The work stays on the BBS and the Reticulum bridge. A MeshCore companion radio lists and reads the same articles. The station announces its callsign, and a MeshCore user messages it like any other contact. `LIST` and `READ` are on the station prompt and in a direct message to that radio. An empty `mesh.device` leaves the radio off. Sending a bulletin onto the mesh waits. A packet-radio transmission is sent only when the FCC lists the station as an active amateur license. That check runs again for each radio session.
+Goals 1-8 and 10 are in this tree. Goal 9 waits. BPQ chat linking and a Winlink RMS gateway stay deferred. The radio hour is a confirm-gated wizard in the panel. It tells a USB radio, an external sound interface, and a hardware KISS TNC apart, and it applies each change only after the operator confirms it. The work stays on the BBS and the Reticulum bridge. A MeshCore companion radio lists and reads the same articles. The station announces its callsign, and a MeshCore user messages it like any other contact. `LIST` and `READ` are on the station prompt and in a direct message to that radio. An empty `mesh.device` leaves the radio off. Sending a bulletin onto the mesh waits. A packet-radio transmission is sent only when the FCC lists the station as an active amateur license. That check runs again for each radio session.
 
 ## Goals
 

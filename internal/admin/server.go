@@ -21,9 +21,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bbeamer41/crossbeam/internal/radio"
 	"github.com/bbeamer41/crossbeam/internal/settings"
 	"github.com/bbeamer41/crossbeam/internal/store"
 	"github.com/bbeamer41/crossbeam/internal/version"
+	"github.com/bbeamer41/crossbeam/internal/wizard"
 )
 
 //go:embed web
@@ -38,11 +40,16 @@ const maxBody = 1 << 20
 // Radio applies the saved radio settings in this process. Nil leaves the
 // radio alone.
 type Config struct {
-	Listen     string
-	SocketPath string
-	SocketMode os.FileMode
-	Lookup     settings.LookupIP
-	Radio      Radio
+	Listen      string
+	SocketPath  string
+	SocketMode  os.FileMode
+	Lookup      settings.LookupIP
+	Radio       Radio
+	Hardware    func() wizard.Snapshot
+	GraywolfURL string
+	StartModem  func(context.Context) error
+	DialModem   func(context.Context, string) error
+	Models      func(context.Context) ([]radio.Model, error)
 }
 
 // Radio starts, retunes, or stops the radio controller.
@@ -61,6 +68,7 @@ type Running struct {
 	plain      *http.Server
 	done       chan error
 	stopOnce   sync.Once
+	app        *app
 }
 
 var pageTmpl = template.Must(template.ParseFS(webFS, "web/templates.html"))
@@ -146,15 +154,20 @@ func Start(ctx context.Context, st *store.Store, cfg Config) (*Running, error) {
 	}()
 	listenText := strings.Join(bound, ", ")
 	app := &app{
-		st:      st,
-		listen:  listenText,
-		url:     panelURL(plan.Name, bound),
-		sha:     sha,
-		version: version.String,
-		hosts:   accessHosts(plan.Name, bound),
-		lim:     newLimiter(),
-		tmpl:    pageTmpl,
-		radio:   cfg.Radio,
+		st:          st,
+		listen:      listenText,
+		url:         panelURL(plan.Name, bound),
+		sha:         sha,
+		version:     version.String,
+		hosts:       accessHosts(plan.Name, bound),
+		lim:         newLimiter(),
+		tmpl:        pageTmpl,
+		radio:       cfg.Radio,
+		hardware:    cfg.Hardware,
+		graywolfURL: cfg.GraywolfURL,
+		startModem:  cfg.StartModem,
+		dial:        cfg.DialModem,
+		models:      cfg.Models,
 	}
 	httpsSrv := newServer(app.handler(false))
 	plainSrv := newServer(app.handler(true))
@@ -166,6 +179,7 @@ func Start(ctx context.Context, st *store.Store, cfg Config) (*Running, error) {
 		https:      httpsSrv,
 		plain:      plainSrv,
 		done:       make(chan error, 1),
+		app:        app,
 	}
 	go running.serve(httpsSrv, tlsLns, plainSrv, unixLn)
 	ok = true

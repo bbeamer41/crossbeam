@@ -27,6 +27,7 @@
 <nav aria-label="Primary">
 <ul>
 <li><a href="/settings"{{if eq .Kind "settings"}} aria-current="page"{{end}}>Settings</a></li>
+{{if .WizardOffer}}<li><a href="/radio"{{if eq .Kind "radio"}} aria-current="page"{{end}}>Radio</a></li>{{end}}
 <li><a href="/compose"{{if eq .Kind "compose"}} aria-current="page"{{end}}>Compose</a></li>
 <li><a href="/bulletins"{{if or (eq .Kind "articles") (eq .Kind "bulletin")}} aria-current="page"{{end}}>Bulletins</a></li>
 <li><a href="/prompt"{{if eq .Kind "prompt"}} aria-current="page"{{end}}>Prompt</a></li>
@@ -72,6 +73,7 @@
 {{if .RadioNext}}
 <section class="start">
 <h2>Turn on the radio</h2>
+{{if .WizardOffer}}<p><a href="/radio">Open the radio wizard</a>. It sets Graywolf's password, a 1200 baud AFSK channel, the sound card and PTT, and connected mode. You do not open port 8080.</p>{{else}}<p class="help">Write one bulletin first. The radio wizard is next. This station can finish without a radio.</p>{{end}}
 <ol>
 <li>Start Graywolf if port 8080 does not open. Set its password there. Add a modem channel at 1200 baud AFSK, choose the sound card and PTT, and leave the digipeater and the iGate off.</li>
 <li>Add a KISS interface in modem mode, listen on 127.0.0.1:8001, and turn on connected mode. On the AGW page, listen on 0.0.0.0:8000 and turn it on.</li>
@@ -278,6 +280,7 @@
 {{if .RadioNext}}
 <section class="start">
 <h2>Turn on the radio</h2>
+{{if .WizardOffer}}<p><a href="/radio">Open the radio wizard</a>. It sets Graywolf's password, a 1200 baud AFSK channel, the sound card and PTT, and connected mode. You do not open port 8080.</p>{{else}}<p class="help">Write one bulletin first. The radio wizard is next. This station can finish without a radio.</p>{{end}}
 <ol>
 <li>Start Graywolf if port 8080 does not open. Set its password there. Add a modem channel at 1200 baud AFSK, choose the sound card and PTT, and leave the digipeater and the iGate off.</li>
 <li>Add a KISS interface in modem mode, listen on 127.0.0.1:8001, and turn on connected mode. On the AGW page, listen on 0.0.0.0:8000 and turn it on.</li>
@@ -344,6 +347,57 @@
 <pre id="micron">{{.Micron}}</pre>
 </section>
 </div>
+{{end}}
+{{if eq .Kind "radio"}}
+<h1>Radio wizard</h1>
+<p class="lede">Each step tells you what will change. Nothing is written until you confirm that step. Cancel and back write nothing.</p>
+{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+{{if .Wizard.Error}}<p class="error" role="alert">{{.Wizard.Error}}</p>{{end}}
+{{if .Wizard.Found}}<p>{{.Wizard.Found}}</p>{{end}}
+{{if .Wizard.Confirmed}}<p>Confirmed: {{.Wizard.Result}}</p>{{else if .Wizard.Result}}<p>{{.Wizard.Result}}</p>{{end}}
+{{if .Wizard.Proposal}}<h2>{{.Wizard.Title}}</h2><p>Next, not applied yet: {{.Wizard.Proposal}}</p>{{end}}
+<form method="post" action="/radio">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{if .Wizard.NeedFreq}}
+<label for="frequency">Local packet frequency in MHz</label>
+<input id="frequency" name="frequency" type="text" inputmode="decimal" autocomplete="off">
+<p class="help">Leave this empty to leave the dial alone.</p>
+{{end}}
+{{if .Wizard.NeedModel}}
+<label for="model">Hamlib model number</label>
+<input id="model" name="model" type="text" inputmode="numeric" autocomplete="off">
+<p class="help">Leave this empty to use the detected model.</p>
+{{end}}
+{{if .Wizard.NeedPass}}
+<label for="gw-password">Graywolf password</label>
+<input id="gw-password" name="password" type="password" autocomplete="new-password">
+<label for="gw-repeat">Repeat the Graywolf password</label>
+<input id="gw-repeat" name="repeat" type="password" autocomplete="new-password">
+{{end}}
+{{if .Wizard.NeedSound}}
+<label for="sound">Sound device</label>
+<select id="sound" name="sound">
+{{range .Wizard.Sounds}}<option value="{{.Path}}">{{.Label}}</option>{{end}}
+</select>
+{{end}}
+{{if .Wizard.NeedKiss}}
+<label for="kiss">KISS address</label>
+<input id="kiss" name="kiss" type="text" autocomplete="off">
+<p class="help">Leave this empty to use the detected endpoint. A hardware TNC can be host:port or a serial device.</p>
+{{end}}
+<div class="actions">
+<button type="submit" name="op" value="detect">Detect</button>
+{{if .Wizard.Detected}}
+<button type="submit" name="op" value="usb-radio">USB radio with built-in sound and CAT</button>
+<button type="submit" name="op" value="interface">External sound interface</button>
+<button type="submit" name="op" value="tnc">Hardware KISS TNC</button>
+{{if .Wizard.Proposal}}<button type="submit" name="op" value="confirm">Confirm</button>{{end}}
+<button type="submit" name="op" value="cancel">Cancel</button>
+<button type="submit" name="op" value="back">Back</button>
+{{end}}
+</div>
+</form>
+<p class="help"><a href="/settings">Every setting is on the settings page.</a> A station with no radio can stop after the callsign and one bulletin.</p>
 {{end}}
 </div>
 </main>

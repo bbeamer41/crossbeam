@@ -1,6 +1,6 @@
 # Turn on the radio
 
-This page is the hour after your callsign is saved in [start.md](start.md). It ends when Graywolf is listening on port 8001 and Crossbeam is dialing it. The board you already wrote stays on this computer either way.
+The panel radio wizard does this hour after you confirm each step. Open Radio once the callsign is saved and one bulletin is on the board. The checklist is in [radio.md](radio.md). This page is the same setup by hand, if you would rather open port 8080 yourself. It ends when Graywolf is listening on port 8001 and Crossbeam is dialing it. The board you already wrote stays on this computer either way.
 
 The full KISS port, the license check, and the timing bytes are in `docs/radio.md`. Leave every Graywolf switch you do not recognize as you found it.
 
@@ -68,7 +68,7 @@ Port 8000 is the AGW interface a fresh install expects. Crossbeam does not dial 
 
 A fresh install already sets Modem address (`kiss.tnc`) to `127.0.0.1:8001`. Restart the service after Graywolf is listening there. The saved address is used the next time Crossbeam starts.
 
-The panel keeps the radio steps until something accepts a connection at that address. The page says nothing is listening while Graywolf is stopped. Start Graywolf, open the KISS port, and reload the panel. Crossbeam does not open Graywolf's pages or its database.
+The panel keeps the radio steps until something accepts a connection at that address. The page says nothing is listening while Graywolf is stopped. Start Graywolf, open the KISS port, and reload the panel. The radio wizard sends the confirmed steps through Graywolf's HTTP interface. It does not edit Graywolf's database by hand. If Graywolf has no request for a step, the wizard stops and names that request.
 
 ```bash
 sudo -u crossbeam crossbeam settings set kiss.tnc 127.0.0.1:8001 --state /var/lib/crossbeam

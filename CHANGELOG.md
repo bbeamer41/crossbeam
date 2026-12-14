@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0 (2026-12-14)
+
+- After the callsign is saved and one bulletin exists, the panel offers a radio wizard. It tells a USB radio with built-in sound and CAT, an external sound interface, and a hardware KISS TNC apart, and it says which one it found. You can choose a different path. When more than one kind is plugged in, you choose. Each step says what will change and applies it only after you confirm. Cancel and back write nothing. A station with no radio still finishes the first hour. The checklist for the day a radio is plugged in is in `docs/radio.md`.
+- On a sound path the confirmed steps set Graywolf's password, a 1200 baud AFSK channel (mark 1200 Hz, space 2200 Hz), the sound device, a PTT method Graywolf already supports, and KISS on `127.0.0.1:8001` with connected mode on. The digipeater, the iGate, and `gate_tx_to_is` stay off. You do not open port 8080. Graywolf stays stopped until you confirm the step that starts it. Crossbeam dials that address and says whether anything is listening. It does not open port 8001 itself.
+- Hamlib sets the detected model, the `/dev/serial/by-id` port, FM, and the frequency you type, and only after that confirm. An empty frequency leaves the dial alone. CAT PTT stays off. Graywolf and hamlib are not pointed at the same serial device. An external sound interface does not change the dial.
+- A hardware KISS TNC can be `host:port` or a serial device under `/dev/ttyUSB`, `/dev/ttyACM`, `/dev/rfcomm`, or `/dev/serial/by-id`. The wizard connects Crossbeam to it and does not configure Graywolf. PTT stays inside the TNC.
+- A rejected settings save keeps what you typed. The stored settings stay unchanged.
+- When telnet port 8010 or FBB port 8011 is already in use, that port is logged and left closed. The panel stays up.
+
 ## 0.11.1 (2026-12-01)
 
 - `crossbeam devices` and a USB devices section on the settings page list the USB serial ports with the maker, product, kernel name, driver, USB ID, and the setting that uses each one. Listing reads `/dev` and `/sys` and opens nothing.

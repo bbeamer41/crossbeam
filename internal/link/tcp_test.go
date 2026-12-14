@@ -64,6 +64,29 @@ func TestTelnetPrompt(t *testing.T) {
 	}
 }
 
+func TestBusyTCPPortStaysClosed(t *testing.T) {
+	held, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	node, err := Listen(Config{
+		Telnet: held.Addr().String(),
+		FBB:    "127.0.0.1:0",
+		Local:  mustCall(t, "N0CALL"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer node.Close()
+	if node.Telnet() != "" {
+		t.Fatalf("busy telnet opened %s", node.Telnet())
+	}
+	if node.FBB() == "" {
+		t.Fatal("forwarding did not open")
+	}
+}
+
 func TestFBBListenerIsRaw(t *testing.T) {
 	peer, err := Listen(Config{
 		FBB:   "127.0.0.1:0",

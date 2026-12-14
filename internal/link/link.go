@@ -143,12 +143,14 @@ type Node struct {
 	inbox []netFrame
 	wake  chan struct{}
 
-	kissAddr  string
-	kissWait  time.Duration
-	kissMu    sync.Mutex
-	kissWrite sync.Mutex
-	kissConn  net.Conn
-	license   func(context.Context, string) (bool, error)
+	kissAddr    string
+	kissGen     int
+	kissStarted bool
+	kissWait    time.Duration
+	kissMu      sync.Mutex
+	kissWrite   sync.Mutex
+	kissConn    net.Conn
+	license     func(context.Context, string) (bool, error)
 
 	radioMu      sync.Mutex
 	radioGen     int
@@ -306,7 +308,8 @@ func Listen(cfg Config) (*Node, error) {
 		go n.readLoop()
 	}
 	if kissAddr != "" {
-		go n.kissLoop(kissAddr)
+		n.kissStarted = true
+		go n.kissLoop()
 	}
 	if err := n.rememberPeers(settings.KeyTelnetPeers, cfg.TelnetPeers, n.telnetTo); err != nil {
 		n.Close()
@@ -502,7 +505,7 @@ func (n *Node) transmit(remote ax25.Address, frame ax25.Frame) {
 		}
 		return
 	}
-	if n.kissAddr != "" {
+	if n.kissAddress() != "" {
 		n.writeKiss(frame)
 	}
 }
@@ -613,15 +616,17 @@ func (n *Node) gateStream(addr ax25.Address, st io.ReadWriteCloser) io.ReadWrite
 // viaRadio reports whether a session with addr runs on the KISS radio:
 // the TNC is configured and the station has no AX/UDP route.
 func (n *Node) viaRadio(addr ax25.Address) bool {
+	kiss := n.kissAddress()
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.kissAddr != "" && n.lookupAddr(addr) == nil
+	return kiss != "" && n.lookupAddr(addr) == nil
 }
 
 // forwardPolicy accepts an AX/UDP forward from a listed station. A guest
 // route is refused. A station with no UDP route is on the radio when the
 // TNC is configured, and that session may still forward.
 func (n *Node) forwardPolicy(addr ax25.Address) (bool, string) {
+	kiss := n.kissAddress()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	call := addr.String()
@@ -639,7 +644,7 @@ func (n *Node) forwardPolicy(addr ax25.Address) (bool, string) {
 	if _, ok := n.guests[addr.String()]; ok {
 		return false, call + where
 	}
-	if n.kissAddr != "" && udp == nil {
+	if kiss != "" && udp == nil {
 		return true, call + " radio"
 	}
 	return false, call + where
@@ -1219,7 +1224,7 @@ func (n *Node) serveTerm(conn net.Conn) {
 		ctx, cancel := context.WithTimeout(context.Background(), n.dialFor*3)
 		rw, err = n.routes.Connect(ctx, addr)
 		cancel()
-	case n.kissAddr != "":
+	case n.kissAddress() != "":
 		ctx, cancel := context.WithTimeout(context.Background(), n.dialFor)
 		rw, err = n.dialRadio(ctx, addr)
 		cancel()

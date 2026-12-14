@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -86,6 +87,9 @@ func canonicalKiss(text string) (string, error) {
 	if text == "" {
 		return "", nil
 	}
+	if strings.HasPrefix(text, "/") {
+		return canonicalSerialKiss(text)
+	}
 	host, port, err := splitKiss(text)
 	if err != nil {
 		return "", err
@@ -106,12 +110,40 @@ func canonicalKiss(text string) (string, error) {
 	return net.JoinHostPort(host, port), nil
 }
 
+var (
+	kissTTYUSB = regexp.MustCompile(`^/dev/ttyUSB[0-9]+$`)
+	kissTTYACM = regexp.MustCompile(`^/dev/ttyACM[0-9]+$`)
+	kissRFCOMM = regexp.MustCompile(`^/dev/rfcomm[0-9]+$`)
+)
+
+func canonicalSerialKiss(text string) (string, error) {
+	const msg = "kiss.tnc must be host:port or a serial device under /dev/ttyUSB, /dev/ttyACM, /dev/rfcomm, or /dev/serial/by-id"
+	if strings.Contains(text, "..") || strings.Contains(text, "//") {
+		return "", fmt.Errorf("%s", msg)
+	}
+	switch {
+	case kissTTYUSB.MatchString(text), kissTTYACM.MatchString(text), kissRFCOMM.MatchString(text):
+		return text, nil
+	case strings.HasPrefix(text, "/dev/serial/by-id/"):
+		name := strings.TrimPrefix(text, "/dev/serial/by-id/")
+		if name == "" || strings.Contains(name, "/") || strings.ContainsAny(name, " \t") {
+			return "", fmt.Errorf("%s", msg)
+		}
+		return text, nil
+	default:
+		return "", fmt.Errorf("%s", msg)
+	}
+}
+
 // ResolveKiss returns the one address to dial. A hostname must resolve
 // to one address. DNS failure stops the start.
 func ResolveKiss(text string, lookup LookupIP) (string, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return "", fmt.Errorf("kiss.tnc is empty")
+	}
+	if strings.HasPrefix(text, "/") {
+		return canonicalSerialKiss(text)
 	}
 	host, port, err := splitKiss(text)
 	if err != nil {

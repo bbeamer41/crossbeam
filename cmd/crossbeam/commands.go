@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -115,39 +116,73 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		fmt.Fprintf(stdout, "identity import: %d approved sender(s) in grace, %d blocked\n", approved, blocked)
 	}
 	wireIdentity(assistant, ids, st, func(ctx context.Context) string { return stationName(ctx, st) })
-	node, err := startLink(ctx, st, assistant, ids, license, running.SocketPath, mode, fs, *linkFlag, *peersFlag, *kissFlag, *telnetFlag, *telnetPeersFlag, *fbbFlag, *fbbPeersFlag)
+	var (
+		linkMu    sync.Mutex
+		node      *link.Node
+		linkReady bool
+	)
+	defer func() {
+		linkMu.Lock()
+		n := node
+		node = nil
+		linkMu.Unlock()
+		if n != nil {
+			n.Close()
+		}
+	}()
+	running.SetDial(func(ctx context.Context, addr string) error {
+		linkMu.Lock()
+		defer linkMu.Unlock()
+		if !linkReady {
+			return errors.New("Crossbeam is still starting. Confirm this step again in a moment.")
+		}
+		if node == nil {
+			started, err := startLink(ctx, st, assistant, ids, license, running.SocketPath, mode, fs, *linkFlag, *peersFlag, *kissFlag, *telnetFlag, *telnetPeersFlag, *fbbFlag, *fbbPeersFlag)
+			if err != nil {
+				return err
+			}
+			if started == nil {
+				return errors.New("Save the callsign, then confirm this step again.")
+			}
+			node = started
+		}
+		return node.SetKiss(addr)
+	})
+	started, err := startLink(ctx, st, assistant, ids, license, running.SocketPath, mode, fs, *linkFlag, *peersFlag, *kissFlag, *telnetFlag, *telnetPeersFlag, *fbbFlag, *fbbPeersFlag)
+	linkMu.Lock()
+	node = started
+	linkReady = true
+	currentNode := node
+	linkMu.Unlock()
 	if err != nil {
 		running.Close()
 		return serveFailed(ctx, stderr, err)
-	}
-	if node != nil {
-		defer node.Close()
 	}
 	fmt.Fprintf(stdout, "crossbeam %s\n%s\nunix socket %s\ncertificate sha256 %s\n", version, running.URL, running.SocketPath, running.CertSHA256)
 	if !has {
 		fmt.Fprintln(stdout, "sysop password is not set. Open the panel and set it there.")
 	}
-	if node != nil {
-		if addr := node.LocalAddr(); addr != nil {
+	if currentNode != nil {
+		if addr := currentNode.LocalAddr(); addr != nil {
 			fmt.Fprintf(stdout, "ax/udp %s\n", addr)
 		}
-		if node.Kiss() != "" {
-			fmt.Fprintf(stdout, "kiss %s\n", node.Kiss())
+		if currentNode.Kiss() != "" {
+			fmt.Fprintf(stdout, "kiss %s\n", currentNode.Kiss())
 		}
-		if addr := node.Telnet(); addr != "" {
+		if addr := currentNode.Telnet(); addr != "" {
 			fmt.Fprintf(stdout, "telnet %s\n", addr)
 		}
-		if addr := node.FBB(); addr != "" {
+		if addr := currentNode.FBB(); addr != "" {
 			fmt.Fprintf(stdout, "fbb %s\n", addr)
 		}
-		fmt.Fprintf(stdout, "terminal socket %s\n", node.Terminal())
+		fmt.Fprintf(stdout, "terminal socket %s\n", currentNode.Terminal())
 	}
 	current, err := st.Settings(ctx)
 	if err != nil {
 		running.Close()
 		return serveFailed(ctx, stderr, err)
 	}
-	if node == nil && strings.TrimSpace(current[settings.KeyCallsign]) == "" && packetPortsConfigured(current) {
+	if currentNode == nil && strings.TrimSpace(current[settings.KeyCallsign]) == "" && packetPortsConfigured(current) {
 		fmt.Fprintln(stdout, "telnet and forwarding wait until the callsign is saved")
 	}
 	if err := tuner.Sync(ctx, current); err != nil {
