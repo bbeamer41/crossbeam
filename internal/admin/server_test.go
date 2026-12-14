@@ -1414,6 +1414,51 @@ func TestSavedRadioStaysOnTheForm(t *testing.T) {
 	}
 }
 
+func TestRejectedSettingsKeepTheDraft(t *testing.T) {
+	st := openState(t)
+	if err := st.SetPassword(context.Background(), "test-password-1"); err != nil {
+		t.Fatal(err)
+	}
+	running, err := Start(context.Background(), st, Config{Listen: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		running.Close()
+		running.Wait()
+	})
+	client := trustClient(t, filepath.Join(st.Dir(), "tls", "cert.pem"))
+	res, err := client.PostForm(running.URL+"/login", url.Values{"password": {"test-password-1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, res)
+	res, err = client.Get(running.URL + "/settings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := csrfFrom(t, readAll(t, res))
+	res, err = client.PostForm(running.URL+"/settings", url.Values{
+		"csrf":             {token},
+		"station.callsign": {"N0CALL"},
+		"radio.frequency":  {"99999"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := readAll(t, res)
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+	if !strings.Contains(page, `name="station.callsign"`) || !strings.Contains(page, `value="N0CALL"`) || !strings.Contains(page, `value="99999"`) {
+		t.Fatalf("draft was dropped\n%s", page)
+	}
+	got, err := st.Settings(context.Background())
+	if err != nil || got[settings.KeyCallsign] != "" || got[settings.KeyRadioFrequency] != "" {
+		t.Fatalf("stored %v %v", got, err)
+	}
+}
+
 func TestRadioFailureDoesNotUndoTheSave(t *testing.T) {
 	st := openState(t)
 	if err := st.SetPassword(context.Background(), "test-password-1"); err != nil {

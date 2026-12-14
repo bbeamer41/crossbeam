@@ -25,6 +25,7 @@ import (
 	"github.com/bbeamer41/crossbeam/internal/radio"
 	"github.com/bbeamer41/crossbeam/internal/settings"
 	"github.com/bbeamer41/crossbeam/internal/store"
+	"github.com/bbeamer41/crossbeam/internal/wizard"
 )
 
 type app struct {
@@ -45,6 +46,16 @@ type app struct {
 	detectMu   sync.Mutex
 	detectBusy bool
 	detectLast time.Time
+	// hardware, when set, is the wizard's port and sound picture. Nil
+	// reads this computer. The other hooks keep tests off the installed
+	// Graywolf unit and off hamlib.
+	hardware    func() wizard.Snapshot
+	graywolfURL string
+	startModem  func(context.Context) error
+	dial        func(context.Context, string) error
+	models      func(context.Context) ([]radio.Model, error)
+	wizMu       sync.Mutex
+	wiz         *wizard.Session
 }
 
 // detectGap is the shortest time between two Detect runs.
@@ -121,6 +132,10 @@ type page struct {
 	// The panel still lists every radio setting.
 	RadioNext  bool
 	RadioQuiet bool
+	// WizardOffer is true after the callsign is saved and one bulletin
+	// exists, until the modem answers. The full settings page stays up.
+	WizardOffer bool
+	Wizard      wizard.View
 	// Transcript is the practice prompt. PromptBye is true after BYE.
 	Transcript string
 	PromptBye  bool
@@ -217,6 +232,10 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request, local bool) {
 		a.promptPage(w, r, local, "", false, "")
 	case r.URL.Path == "/prompt" && r.Method == http.MethodPost:
 		a.promptPost(w, r, local)
+	case r.URL.Path == "/radio" && r.Method == http.MethodGet:
+		a.radioPage(w, r, local, wizard.View{}, "")
+	case r.URL.Path == "/radio" && r.Method == http.MethodPost:
+		a.radioPost(w, r, local)
 	case r.URL.Path == "/bulletins" && r.Method == http.MethodGet:
 		a.articlesPage(w, r, local)
 	case r.URL.Path == "/articles" && r.Method == http.MethodGet:
@@ -618,7 +637,7 @@ func (a *app) logout(w http.ResponseWriter, r *http.Request, local, api bool) {
 }
 
 func (a *app) settingsPage(w http.ResponseWriter, r *http.Request, local bool, msg string) {
-	a.settingsPageWith(w, r, local, msg, nil)
+	a.settingsPageWith(w, r, local, msg, nil, nil)
 }
 
 // detectView is one Detect run shown on the settings page.
@@ -627,7 +646,7 @@ type detectView struct {
 	note    string
 }
 
-func (a *app) settingsPageWith(w http.ResponseWriter, r *http.Request, local bool, msg string, detected *detectView) {
+func (a *app) settingsPageWith(w http.ResponseWriter, r *http.Request, local bool, msg string, detected *detectView, shown map[string]string) {
 	csrf, ok := a.requireSession(w, r, local)
 	if !ok {
 		return
@@ -636,6 +655,9 @@ func (a *app) settingsPageWith(w http.ResponseWriter, r *http.Request, local boo
 	if err != nil {
 		http.Error(w, "Settings could not be read.", http.StatusInternalServerError)
 		return
+	}
+	if shown != nil {
+		current = shown
 	}
 	status := http.StatusOK
 	if msg != "" {
@@ -673,6 +695,7 @@ func (a *app) settingsPageWith(w http.ResponseWriter, r *http.Request, local boo
 		Starting:    needsCallsign(current),
 		RadioNext:   show,
 		RadioQuiet:  quiet,
+		WizardOffer: a.wizardOffer(r, current),
 		Pins:        pins,
 		IDBlocks:    blocks,
 		Grace:       grace,
@@ -760,11 +783,35 @@ func (a *app) settingsPost(w http.ResponseWriter, r *http.Request, local bool) {
 	}
 	next, err := a.st.Apply(r.Context(), patch)
 	if err != nil {
-		a.settingsPage(w, r, local, cleanErr(err))
+		current, readErr := a.st.Settings(r.Context())
+		if readErr != nil {
+			a.settingsPage(w, r, local, cleanErr(err))
+			return
+		}
+		a.settingsPageWith(w, r, local, cleanErr(err), nil, draftSettings(current, patch))
 		return
 	}
 	a.syncRadio(r.Context(), next)
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+}
+
+// draftSettings shows a rejected save. Stored settings stay as they are,
+// and the boxes keep what was typed.
+func draftSettings(current, patch map[string]string) map[string]string {
+	shown := make(map[string]string, len(current))
+	for key, value := range current {
+		shown[key] = value
+	}
+	known := map[string]bool{}
+	for _, field := range settings.Schema {
+		known[field.Key] = true
+	}
+	for key, value := range patch {
+		if known[key] {
+			shown[key] = value
+		}
+	}
+	return shown
 }
 
 func (a *app) settingsGet(w http.ResponseWriter, r *http.Request, local bool) {
@@ -943,7 +990,7 @@ func (a *app) articlesPage(w http.ResponseWriter, r *http.Request, local bool) {
 	view := page{
 		Title: "Bulletins", Station: stationName(current), Authed: true, CSRF: csrf,
 		Kind: "articles", Version: a.version, Starting: needsCallsign(current),
-		RadioNext: show, RadioQuiet: quiet,
+		RadioNext: show, RadioQuiet: quiet, WizardOffer: a.wizardOffer(r, current),
 	}
 	for _, item := range list {
 		view.Articles = append(view.Articles, articleView{

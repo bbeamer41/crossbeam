@@ -7,10 +7,12 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/bbeamer41/crossbeam/internal/ax25"
 	"github.com/bbeamer41/crossbeam/internal/kiss"
+	"github.com/bbeamer41/crossbeam/internal/settings"
 )
 
 const (
@@ -21,7 +23,8 @@ const (
 
 // kissLoop dials the TNC, sends the 1200 baud parameters, and reads frames
 // until the connection drops. It dials again until the node stops.
-func (n *Node) kissLoop(addr string) {
+// Each pass reads the current address, so SetKiss can point it at a new TNC.
+func (n *Node) kissLoop() {
 	wait := n.kissWait
 	if wait <= 0 {
 		wait = kissRetry
@@ -30,11 +33,22 @@ func (n *Node) kissLoop(addr string) {
 		if !n.alive() {
 			return
 		}
+		addr, snap := n.kissSnapshot()
+		if addr == "" {
+			if !n.waitKiss(wait) {
+				return
+			}
+			continue
+		}
 		conn, err := n.dialKiss(addr)
 		if err != nil {
 			if !n.waitKiss(wait) {
 				return
 			}
+			continue
+		}
+		if !n.kissSame(snap) {
+			_ = conn.Close()
 			continue
 		}
 		n.setKissConn(conn)
@@ -67,7 +81,13 @@ func (n *Node) dialKiss(addr string) (net.Conn, error) {
 		err error
 	}, 1)
 	go func() {
-		c, err := net.DialTimeout("tcp", addr, kissDialTimeout)
+		var c net.Conn
+		var err error
+		if strings.HasPrefix(addr, "/") {
+			c, err = dialSerial(addr)
+		} else {
+			c, err = net.DialTimeout("tcp", addr, kissDialTimeout)
+		}
 		ch <- struct {
 			c   net.Conn
 			err error
@@ -220,13 +240,54 @@ func (n *Node) takeKiss(item kiss.Frame) {
 }
 
 // Kiss returns the TNC address. It is empty when the radio is off.
-func (n *Node) Kiss() string { return n.kissAddr }
+func (n *Node) Kiss() string { return n.kissAddress() }
+
+func (n *Node) kissAddress() string {
+	n.kissMu.Lock()
+	defer n.kissMu.Unlock()
+	return n.kissAddr
+}
+
+func (n *Node) kissSnapshot() (string, int) {
+	n.kissMu.Lock()
+	defer n.kissMu.Unlock()
+	return n.kissAddr, n.kissGen
+}
+
+func (n *Node) kissSame(gen int) bool {
+	n.kissMu.Lock()
+	defer n.kissMu.Unlock()
+	return n.kissGen == gen
+}
+
+// SetKiss points the KISS client at addr and dials it. A serial path is
+// used only when the address is a device path. TCP is dialed otherwise.
+func (n *Node) SetKiss(addr string) error {
+	resolved, err := settings.ResolveKiss(addr, n.lookup)
+	if err != nil {
+		return err
+	}
+	n.kissMu.Lock()
+	n.kissAddr = resolved
+	n.kissGen++
+	conn := n.kissConn
+	start := !n.kissStarted
+	n.kissStarted = true
+	n.kissMu.Unlock()
+	if conn != nil {
+		_ = conn.Close()
+	}
+	if start {
+		go n.kissLoop()
+	}
+	return nil
+}
 
 // dialRadio opens an AX.25 session on the KISS port. The callsign does
 // not have to be listed. The FCC lookup is advisory and is logged.
 // Bulletin forwarding does not use this path.
 func (n *Node) dialRadio(ctx context.Context, addr ax25.Address) (*ax25.Stream, error) {
-	if n.kissAddr == "" || n.sw == nil {
+	if n.kissAddress() == "" || n.sw == nil {
 		return nil, errors.New("radio is off")
 	}
 	if ctx == nil {

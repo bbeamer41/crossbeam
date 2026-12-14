@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"sort"
 	"strings"
@@ -42,23 +43,29 @@ func (n *Node) FBB() string {
 }
 
 func (n *Node) bindTCP(telnetListen, fbbListen string) error {
-	if telnetListen != "" {
-		ln, err := net.Listen("tcp", telnetListen)
-		if err != nil {
-			return err
-		}
-		n.telnetLn = ln
-		go n.acceptTCP(ln, "telnet")
-	}
-	if fbbListen != "" {
-		ln, err := net.Listen("tcp", fbbListen)
-		if err != nil {
-			return err
-		}
-		n.fbbLn = ln
-		go n.acceptTCP(ln, "fbb")
-	}
+	n.openTCP("telnet", telnetListen)
+	n.openTCP("fbb", fbbListen)
 	return nil
+}
+
+// openTCP listens on one station port. A port another program already
+// holds is logged and left closed. The rest of the station, including
+// the panel, keeps running so the address can be changed.
+func (n *Node) openTCP(kind, addr string) {
+	if addr == "" {
+		return
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Printf("crossbeam: %s %s: %s. That port stays closed and the panel stays open.", kind, addr, err)
+		return
+	}
+	if kind == "telnet" {
+		n.telnetLn = ln
+	} else {
+		n.fbbLn = ln
+	}
+	go n.acceptTCP(ln, kind)
 }
 
 func (n *Node) acceptTCP(ln net.Listener, kind string) {

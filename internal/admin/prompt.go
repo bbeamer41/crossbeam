@@ -25,7 +25,7 @@ const (
 // does not wait on a modem that is down.
 func modemAnswers(addr string) bool {
 	addr = strings.TrimSpace(addr)
-	if addr == "" {
+	if addr == "" || strings.HasPrefix(addr, "/") {
 		return false
 	}
 	conn, err := net.DialTimeout("tcp", addr, modemDial)

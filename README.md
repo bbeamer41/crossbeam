@@ -4,13 +4,13 @@ Crossbeam is a bulletin board for an amateur radio station, by K5LEB. You write 
 
 A Technician license is enough to begin. You can have a working board on this computer before a radio is plugged in.
 
-This is not the Rust library of the same name. The license is GPL-3.0-or-later. See `LICENSE`. Changes are listed in `CHANGELOG.md`. This page describes version 0.11.1.
+This is not the Rust library of the same name. The license is GPL-3.0-or-later. See `LICENSE`. Changes are listed in `CHANGELOG.md`. This page describes version 0.12.0.
 
 ## Start here
 
 1. [Install Crossbeam](docs/install.md) and open the panel.
 2. [Save your callsign and write one bulletin](docs/start.md).
-3. [Turn the radio on](docs/graywolf.md) when you are ready. The supported modem is Graywolf, at 1200 baud.
+3. [Turn the radio on](docs/radio.md) when you are ready. The panel wizard sets Graywolf at 1200 baud after you confirm each step.
 
 A station that connects types `?`, then `LIST`, then `READ 1`, then `BYE`. Prompt in the panel runs those same words on this computer.
 
@@ -74,7 +74,7 @@ The packet link, NET/ROM, NomadNet, MeshCore, and the assistant stay off while t
 | When you want it | Where to read |
 | --- | --- |
 | The panel, the password, and the first commands | [docs/install.md](docs/install.md), [docs/start.md](docs/start.md) |
-| Graywolf on 1200 baud | [docs/graywolf.md](docs/graywolf.md), then [docs/radio.md](docs/radio.md) |
+| The radio wizard, then Graywolf on 1200 baud | [docs/radio.md](docs/radio.md), then [docs/graywolf.md](docs/graywolf.md) |
 | A direct connection to one other node | [docs/link.md](docs/link.md) |
 | Callers who use a telnet program | [docs/peers.md](docs/peers.md) |
 | Sending the bulletins to another BBS | [docs/bulletin.md](docs/bulletin.md) |
@@ -116,7 +116,7 @@ Compose shows the packet bulletin and the NomadNet page for one article before y
 | MCP | `crossbeam mcp` serves the store over standard input and output. It can preview an article and report the panel address. It does not open a network port. |
 | Radio dial | The settings page can choose a plugged-in radio and set its frequency and mode. Hamlib does that. Graywolf still sends the audio and keys the transmitter. |
 
-Crossbeam does not modulate audio, and it does not start NomadNet or Graywolf. The package installs Graywolf beside it. The FCC license lookup is advisory: it is logged and never keeps the radio off the air. 9600 baud is not a supported mode. The package installs `/usr/bin/crossbeam` and does not enable the Crossbeam service.
+Crossbeam does not modulate audio, and it does not start NomadNet. The radio wizard starts Graywolf only after you confirm that step. The package installs Graywolf beside it and leaves that service stopped until then. The FCC license lookup is advisory: it is logged and never keeps the radio off the air. 9600 baud is not a supported mode. The package installs `/usr/bin/crossbeam` and does not enable the Crossbeam service.
 
 ## AI assistant
 

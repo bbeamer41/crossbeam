@@ -111,7 +111,7 @@ func (a *app) detectPost(w http.ResponseWriter, r *http.Request, local bool) {
 	if err != nil {
 		view.note = cleanErr(err)
 	}
-	a.settingsPageWith(w, r, local, "", view)
+	a.settingsPageWith(w, r, local, "", view, nil)
 }
 
 // runDetect runs one Detect with the saved settings. A second request

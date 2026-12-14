@@ -126,7 +126,7 @@ var Schema = append([]Field{
 		Key:      KeyKiss,
 		Label:    "Modem address",
 		Example:  DefaultKiss,
-		Help:     "The address of the TCP KISS modem. The default, 127.0.0.1:8001, is the KISS port used with Direwolf on this computer. Clear the box to keep the radio off. Crossbeam sends 1200 baud packet to that modem. The modem turns the text into tones and keys the transmitter. The address is used the next time Crossbeam starts, after the callsign is saved.",
+		Help:     "The address of the KISS modem. The default, 127.0.0.1:8001, is the KISS port for Graywolf on this computer. A hardware TNC can be host:port or a serial device under /dev/ttyUSB, /dev/ttyACM, /dev/rfcomm, or /dev/serial/by-id. Clear the box to keep the radio off. Crossbeam sends 1200 baud packet to that modem. The modem turns the text into tones and keys the transmitter. The address is used the next time Crossbeam starts, after the callsign is saved.",
 		Kind:     KindLine,
 		Default:  DefaultKiss,
 		MaxRunes: 256,

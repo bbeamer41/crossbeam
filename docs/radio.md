@@ -1,6 +1,31 @@
 # KISS radio
 
-Read [graywolf.md](graywolf.md) first if the modem is not on yet. This page is the rest of the radio port: the bytes on the wire, the timing, the advisory FCC lookup, and what Crossbeam leaves alone.
+After the callsign is saved and one bulletin is on the board, the panel offers the radio wizard. Open Radio. Each step says what will change. Nothing is written until you confirm that step. Cancel and back write nothing. The full settings page stays available. A station with no radio can stop after the first hour.
+
+The wizard tells three kinds of hardware apart and says which one it found. You can choose a different path.
+
+- A USB radio with built-in sound and CAT, such as an IC-705 or an IC-7300. One cable presents a sound device and a USB serial port.
+- An external sound interface, such as a Digirig, a SignaLink, or a USB sound card. The radio is already on the packet frequency. The wizard does not change the dial. If a CAT port is also present, the frequency is an optional confirmed step.
+- A hardware KISS TNC, such as a Mobilinkd, once the operating system presents it as TCP KISS or as a serial KISS device. Bluetooth pairing stays an operating-system step. The wizard does not start a Graywolf channel for this path. PTT stays inside the TNC.
+
+When more than one kind is plugged in, the wizard does not pick for you. The onboard sound device is not a packet radio.
+
+On a sound path, the confirmed steps set Graywolf's password, a 1200 baud AFSK channel (mark 1200 Hz, space 2200 Hz), the sound device, a PTT method Graywolf already supports, and KISS on `127.0.0.1:8001` with connected mode on. The digipeater, the iGate, and `gate_tx_to_is` stay off. You do not open port 8080. Graywolf stays stopped until you confirm the step that starts it. Crossbeam then dials that address. It does not open port 8001 itself. The panel says whether anything is listening.
+
+You type the local packet frequency. There is no default. Leave the frequency empty to leave the dial alone. Hamlib may set the detected model, the `/dev/serial/by-id` port, that frequency, and FM, and only after you confirm that step. Hamlib does not modulate and does not key. CAT PTT stays off. Graywolf sends the audio and keys the transmitter on the sound paths. Graywolf and hamlib are not pointed at the same serial device.
+
+The wizard talks to Graywolf over its HTTP interface. If a step has no supported request, the wizard stops on that step and names the missing request. It does not edit Graywolf's database by hand. The same setup by hand is [graywolf.md](graywolf.md).
+
+## Checklist when a radio is plugged in
+
+Use this list on the day the hardware is present. Publishing the package does not wait for it.
+
+1. Confirm the device the wizard detected. If it found more than one kind, choose the path yourself.
+2. Complete the wizard. Confirm each step only after you have read what it will change.
+3. See that KISS is connected. The panel says whether anything is listening on the modem address.
+4. Key once on your local packet frequency. Type that frequency yourself. Leave the APRS frequency alone. 144.390 MHz is the APRS frequency. Do not put this packet channel there. 1200 baud AFSK on FM is the only sound-modem mode. 9600 baud is not used.
+
+This page is also the rest of the radio port: the bytes on the wire, the timing, the advisory FCC lookup, and what Crossbeam leaves alone.
 
 Crossbeam dials a KISS TNC and carries AX.25 connected mode. It does not modulate audio. The modem does that.
 
@@ -16,9 +41,9 @@ Graywolf is the supported modem. Use modem mode, so Graywolf supplies the radio 
 
 Turn on connected mode (`allow_connected_mode`). It is off by default, and Graywolf then drops connected frames. Leave `gate_tx_to_is` off. Leave the digipeater off on that channel. Leave the iGate off. Do not enable transmit for the digipeater, the beacon, or the iGate on this interface. Do not use TNC mode. That mode expects an external TNC to dial Graywolf.
 
-The package installs Graywolf and enables its service. Start it with `systemctl start graywolf` when this port should be used. Crossbeam does not start Graywolf and does not call its web API. The web UI is port 8080. AGWPE on `0.0.0.0:8000` is for other programs. Crossbeam uses the KISS port.
+The package installs Graywolf and enables its service. The service stays stopped until you confirm the wizard step that starts it, or until you start it yourself with `systemctl start graywolf`. That confirmed step sets the password, the channel, the audio devices, PTT, and the KISS listen through Graywolf's HTTP interface. You do not have to open port 8080. The password is not stored in Crossbeam's settings. AGWPE on `0.0.0.0:8000` is for other programs. Crossbeam uses the KISS port.
 
-9600 baud is not a supported radio mode. A serial rate of 9600 in the Graywolf handbook is the cable rate to a hardware TNC, not the on-air mode. This port is TCP only. A later serial TNC can use the same framing.
+9600 baud is not a supported radio mode. A serial rate of 9600 in the Graywolf handbook is the cable rate to a hardware TNC, not the on-air mode. A hardware TNC can be `host:port` or a serial device under `/dev/ttyUSB`, `/dev/ttyACM`, `/dev/rfcomm`, or `/dev/serial/by-id`. When TCP KISS can reach the TNC, the serial port is not used.
 
 ## Parameters
 

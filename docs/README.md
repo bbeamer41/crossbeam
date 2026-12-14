@@ -10,9 +10,9 @@ Examples use `N0CALL` as a placeholder. Type the callsign on your license.
 | --- | --- | --- |
 | 1. Install | [install.md](install.md) | The panel is open and you are signed in |
 | 2. The board | [start.md](start.md) | Your callsign is saved, one bulletin is on the board, and Prompt answered LIST |
-| 3. The radio | [graywolf.md](graywolf.md) | Graywolf is listening and Crossbeam is dialing it |
+| 3. The radio | [radio.md](radio.md) | The wizard shows the detected device and KISS is connected |
 
-The package installs Graywolf with Crossbeam. The radio hour starts Graywolf, gives it a channel, and then points Crossbeam at it.
+The package installs Graywolf with Crossbeam. After one bulletin, the panel wizard starts Graywolf, gives it a channel, and points Crossbeam at it, one confirmed step at a time. The same setup by hand is [graywolf.md](graywolf.md).
 
 A station that connects types `?`, then `LIST`, then `READ 1`, then `BYE`.
 

@@ -334,7 +334,17 @@ func TestKissSetting(t *testing.T) {
 	if got, err = Validate(map[string]string{KeyKiss: "   "}); err != nil || got[KeyKiss] != "" {
 		t.Fatalf("empty %q %v", got[KeyKiss], err)
 	}
-	for _, bad := range []string{"127.0.0.1:0", "0.0.0.0:6700", "224.0.0.1:6700", "127.0.0.1:6700%eth0", "not a port"} {
+	for _, good := range []string{"/dev/ttyUSB0", "/dev/ttyACM1", "/dev/rfcomm0", "/dev/serial/by-id/usb-Mobilinkd_TNC3_ABC"} {
+		got, err = Validate(map[string]string{KeyKiss: good, KeyCallsign: "K5LEB"})
+		if err != nil || got[KeyKiss] != good {
+			t.Fatalf("serial %q %v", good, err)
+		}
+		dial, err := ResolveKiss(good, nil)
+		if err != nil || dial != good {
+			t.Fatalf("resolve serial %s %v", dial, err)
+		}
+	}
+	for _, bad := range []string{"127.0.0.1:0", "0.0.0.0:6700", "224.0.0.1:6700", "127.0.0.1:6700%eth0", "not a port", "/dev/pts/1", "/dev/ttyUSB0/../ttyS0", "/dev/serial/by-id/../ttyUSB0"} {
 		if _, err := Validate(map[string]string{KeyKiss: bad, KeyCallsign: "K5LEB"}); err == nil {
 			t.Fatalf("%s was accepted", bad)
 		}

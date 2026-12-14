@@ -2,7 +2,7 @@
 
 Crossbeam is a bulletin board for an amateur radio station. You write a note on this computer. Another station can call yours and read it. The same note can later become a page for NomadNet. None of that has to be set up before the board exists.
 
-This page is the first hour. It ends when your callsign is saved and one bulletin is on the board. Install first, with [install.md](install.md). The radio is the hour after this one, in [graywolf.md](graywolf.md). The other documents are for a station that is already running. The list is [README.md](README.md).
+This page is the first hour. It ends when your callsign is saved and one bulletin is on the board. Install first, with [install.md](install.md). The radio is the hour after this one. After the callsign and one bulletin, the panel offers the radio wizard. The checklist is in [radio.md](radio.md). The manual modem pages stay in [graywolf.md](graywolf.md). The other documents are for a station that is already running. The list is [README.md](README.md).
 
 Leave a setting empty to turn that part off. A fresh install already fills in telnet `0.0.0.0:8010`, forwarding `0.0.0.0:8011`, and TCP KISS `127.0.0.1:8001`. After the callsign is saved and the service is restarted, those ports open. Clear a box to turn that part off. AGW `0.0.0.0:8000` is Graywolf's port. Turn it on there.
 
@@ -77,13 +77,13 @@ The panel is still where you write and edit. Connecting another station is the n
 
 ## Turn the radio on later
 
-The Crossbeam package already installed Graywolf. The modem address is already `127.0.0.1:8001`. The radio stays quiet until you start Graywolf, give it a channel, and open TCP KISS on that port. The panel keeps the radio steps until that address answers. AGW listens on `0.0.0.0:8000` when you turn it on in Graywolf. The hour that turns the radio on is `docs/graywolf.md`. The KISS port itself is `docs/radio.md`.
+The Crossbeam package already installed Graywolf. The modem address is already `127.0.0.1:8001`. The radio stays quiet until Graywolf answers. After the callsign is saved and one bulletin is on the board, open Radio in the panel. The wizard proposes each change and writes it only after you confirm. The panel keeps the radio steps until that address answers. AGW listens on `0.0.0.0:8000` when you turn it on in Graywolf. The checklist for the day a radio is plugged in is in `docs/radio.md`.
 
 Crossbeam looks both stations up with the FCC in the background. The lookup is advisory. A brand-new callsign that the FCC does not list yet is noted in the log, and the radio still works.
 
 ## The rest can wait
 
-Telnet and forwarding are already filled in. They open when the callsign is saved and the service is restarted. The link, the radio, NET/ROM, NomadNet, MeshCore, and the assistant stay off until you set them. Each one has its own document. You do not need any of them for the first hour.
+Telnet and forwarding are already filled in. They open when the callsign is saved and the service is restarted. The modem address is already filled in, and the radio stays quiet until Graywolf answers. The link, NET/ROM, NomadNet, MeshCore, and the assistant stay off until you set them. Each one has its own document. You do not need any of them for the first hour.
 
 | When you want it | Setting | Document |
 | --- | --- | --- |
@@ -95,4 +95,4 @@ Telnet and forwarding are already filled in. They open when the callsign is save
 | A MeshCore radio that answers LIST and READ | `mesh.device` | `docs/meshcore.md` |
 | An AI assistant on the station prompt | `ai.enabled` | `docs/ai.md` |
 
-The settings page lists every one of these. Saving a callsign opens the telnet and forwarding ports that are already filled in, after a restart. It leaves the link, the radio, NET/ROM, NomadNet, MeshCore, and the assistant off.
+The settings page lists every one of these. Saving a callsign opens the telnet and forwarding ports that are already filled in, after a restart. It leaves the link, NET/ROM, NomadNet, MeshCore, and the assistant off. The modem address is already filled in, and the radio stays quiet until Graywolf answers.

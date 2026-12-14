@@ -6,4 +6,4 @@
 package version
 
 // String is the version of this build.
-const String = "0.11.1"
+const String = "0.12.0"

@@ -76,9 +76,9 @@ A listed station is also a NET/ROM neighbor. Routes learned from those neighbors
 
 ## kiss.tnc
 
-The address of the TCP KISS modem. The default, 127.0.0.1:8001, is the KISS port used with Direwolf on this computer. Clear the box to keep the radio off. Crossbeam sends 1200 baud packet to that modem. The modem turns the text into tones and keys the transmitter. The address is used the next time Crossbeam starts, after the callsign is saved.
+The address of the KISS modem. The default, 127.0.0.1:8001, is the KISS port for Graywolf on this computer. A hardware TNC can be host:port or a serial device under /dev/ttyUSB, /dev/ttyACM, /dev/rfcomm, or /dev/serial/by-id. Clear the box to keep the radio off. Crossbeam sends 1200 baud packet to that modem. The modem turns the text into tones and keys the transmitter. The address is used the next time Crossbeam starts, after the callsign is saved.
 
-A fresh install uses `127.0.0.1:8001`. An empty saved value does not open a connection. The value is `host:port`. Port 0 is rejected. A zone id, such as `%eth0`, is rejected. A multicast address is rejected. `0.0.0.0` and `::` are rejected. This value is the address Crossbeam dials. An IP address is stored in canonical form. A hostname is saved without looking it up. At start it must resolve to one address. The FCC lookup of this station and the station it is calling is advisory and only logged. The behavior of the port is described in `docs/radio.md`.
+A fresh install uses `127.0.0.1:8001`. An empty saved value does not open a connection. A TCP value is `host:port`. A serial value is `/dev/ttyUSB0`, `/dev/ttyACM0`, `/dev/rfcomm0`, or one name under `/dev/serial/by-id/`. Port 0 is rejected. A zone id, such as `%eth0`, is rejected. A multicast address is rejected. `0.0.0.0` and `::` are rejected. This value is the address Crossbeam dials. An IP address is stored in canonical form. A hostname is saved without looking it up. At start it must resolve to one address. The FCC lookup of this station and the station it is calling is advisory and only logged. The behavior of the port is described in `docs/radio.md`.
 
 `--kiss` on `crossbeam serve` uses another address for this start and does not change the saved setting.
 
