@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- On the settings page, each free USB serial port has a Detect this port button. It asks only that port, like `crossbeam devices --detect --port`. A port a setting already uses has no button.
+
 ## 0.12.0 (2026-12-14)
 
 - After the callsign is saved and one bulletin exists, the panel offers a radio wizard. It tells a USB radio with built-in sound and CAT, an external sound interface, and a hardware KISS TNC apart, and it says which one it found. You can choose a different path. When more than one kind is plugged in, you choose. Each step says what will change and applies it only after you confirm. Cancel and back write nothing. A station with no radio still finishes the first hour. The checklist for the day a radio is plugged in is in `docs/radio.md`.

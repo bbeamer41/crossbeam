@@ -106,7 +106,13 @@ func (a *app) detectPost(w http.ResponseWriter, r *http.Request, local bool) {
 	if _, ok := a.requireChange(w, r, local, false); !ok {
 		return
 	}
-	results, err := a.runDetect(r.Context(), devices.Options{})
+	// A Detect button beside one port names that port. An empty port
+	// asks every port, as the Detect button under the list does.
+	opts := devices.Options{Port: strings.TrimSpace(r.PostFormValue("port"))}
+	if len(opts.Port) > 256 {
+		opts.Port = ""
+	}
+	results, err := a.runDetect(r.Context(), opts)
 	view := &detectView{results: results}
 	if err != nil {
 		view.note = cleanErr(err)
