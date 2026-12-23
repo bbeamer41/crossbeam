@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The radio wizard no longer adds the Graywolf sound devices, the channel, PTT, or the KISS listen a second time when a step is confirmed again after Back, after choosing another path, or after Detect is chosen again. A sound device step that failed halfway adds only the missing half when it is confirmed again. On the password step, empty boxes keep the password already set in this panel session.
+
 ## 0.12.1 (2026-12-24)
 
 - The Go toolchain pin in `go.mod` moves from 1.26.8 to 1.26.12. Builds and CI now use a Go release that fixes the known standard library vulnerabilities reported for 1.26.8, including in `net/http`, `crypto/tls`, and `html/template`. Nothing else changes.

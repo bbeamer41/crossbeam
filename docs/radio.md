@@ -1,6 +1,6 @@
 # KISS radio
 
-After the callsign is saved and one bulletin is on the board, the panel offers the radio wizard. Open Radio. Each step says what will change. Nothing is written until you confirm that step. Cancel and back write nothing. The full settings page stays available. A station with no radio can stop after the first hour.
+After the callsign is saved and one bulletin is on the board, the panel offers the radio wizard. Open Radio. Each step says what will change. Nothing is written until you confirm that step. Cancel and back write nothing. If you go back, choose another path, or choose Detect again and confirm a Graywolf step a second time, that step is not sent to Graywolf again, so the sound devices and the channel are not added twice. On the password step, leave both boxes empty to keep the password already set. This memory lasts until Crossbeam restarts. The full settings page stays available. A station with no radio can stop after the first hour.
 
 The wizard tells three kinds of hardware apart and says which one it found. You can choose a different path.
 
