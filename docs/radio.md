@@ -118,7 +118,7 @@ A line can also say "maybe" and a guess, such as `maybe Icom IC-7300` or `maybe 
 sudo -u crossbeam crossbeam devices
 ```
 
-Detect, on the settings page or `crossbeam devices --detect`, asks each port what it is. It skips a port that `radio.device` or `mesh.device` names, and a port another program has open. When the service is running, it does the asking, so it uses the service's serial permission. Otherwise the command asks with the permission of the user who runs it.
+Detect, on the settings page or `crossbeam devices --detect`, asks each port what it is. On the settings page, each free port also has a Detect this port button, which asks only that port, like `--port`. It skips a port that `radio.device` or `mesh.device` names, and a port another program has open. When the service is running, it does the asking, so it uses the service's serial permission. Otherwise the command asks with the permission of the user who runs it.
 
 - A port that looks like a MeshCore board, or that has no guess, gets the MeshCore companion app-start and device-query commands. A companion answers with its node name, board, and firmware. Those commands do not transmit. The BLE PIN in the answer is not kept or shown.
 - A port that looks like a radio or a CAT or PTT cable gets no MeshCore bytes. When the guess names the model, or `radio.model` is saved, Detect runs `rigctl f` with that model, which reads the dial frequency. It holds RTS and DTR off and sets PTT to none. `--model N` tries a Hamlib model number on the other ports too.
