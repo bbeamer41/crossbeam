@@ -248,3 +248,36 @@ func TestRunDetectOneAtATime(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDetectOnePortFromPanel(t *testing.T) {
+	spy := useFakeDevices(t)
+	running, st, client := startPanel(t)
+	if _, err := st.Apply(context.Background(), map[string]string{settings.KeyMesh: "/dev/ttyACM0"}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := client.PostForm(running.URL+"/login", url.Values{"password": {"test-password-1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, res)
+	res, err = client.Get(running.URL + "/settings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := readAll(t, res)
+	if strings.Count(page, "Detect this port") != 1 || !strings.Contains(page, `name="port" value="/dev/ttyUSB1"`) {
+		t.Fatalf("expected one per-port button, on the free port only\n%s", page)
+	}
+	token := csrfFrom(t, page)
+	res, err = client.PostForm(running.URL+"/devices/detect", url.Values{"csrf": {token}, "port": {"/dev/ttyUSB1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = readAll(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, "<h3>Detect</h3>") {
+		t.Fatalf("per-port detect %d", res.StatusCode)
+	}
+	if len(spy.calls) != 1 || spy.calls[0].Port != "/dev/ttyUSB1" {
+		t.Fatalf("calls %+v", spy.calls)
+	}
+}

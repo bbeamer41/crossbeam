@@ -137,6 +137,11 @@
 <div class="sender">
 <p><strong>{{.Label}}</strong>{{if .InUse}} <span class="card-meta">in use as {{.InUse}}</span>{{end}}</p>
 <p class="card-meta">{{.Path}}{{if .Driver}}, driver {{.Driver}}{{end}}{{if .USBID}}, USB {{.USBID}}{{end}}{{if .Guess}}, maybe {{.Guess}}{{end}}</p>
+{{if not .InUse}}<form class="inline" method="post" action="/devices/detect">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="port" value="{{.Path}}">
+<div class="actions"><button type="submit" class="quiet">Detect this port</button></div>
+</form>{{end}}
 </div>
 {{end}}
 <form class="sender" method="post" action="/devices/detect">
