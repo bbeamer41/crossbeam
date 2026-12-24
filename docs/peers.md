@@ -4,7 +4,7 @@ Telnet lets a person reach the station prompt with a telnet program. FBB TCP let
 
 Both are cleartext. They carry the same readable session as an AX.25 connection. Neither one is encrypted, and neither one asks for a password. The default listens on every IPv4 interface. A public address on this computer can open the prompt too. Anyone who can open the port can use it.
 
-Bulletin forwarding is accepted only from an address listed in `telnet.peers` or `fbb.peers` for that port. The author saved from an accepted proposal is still the callsign written in the proposal. The log records the address of every session. A refusal also names the sender from the proposal when that line follows the station id. An accepted bulletin is logged with its id and author. The station that starts the forward logs the attempt and a failure to connect.
+Bulletin forwarding is accepted only from an address listed in `telnet.peers` or `fbb.peers` for that port. Peer forwarding trusts the peer's IP address only. Any program that connects from a listed peer's address can forward as that station. Use peer forwarding on a trusted LAN or VPN only, not on the open internet. The author saved from an accepted proposal is still the callsign written in the proposal. The log records the address of every session. A refusal also names the sender from the proposal when that line follows the station id. An accepted bulletin is logged with its id and author. The station that starts the forward logs the attempt and a failure to connect.
 
 A change to these settings is used the next time `crossbeam serve` starts.
 
