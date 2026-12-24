@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The Go toolchain pin in `go.mod` moves from 1.26.8 to 1.26.12. Builds and CI now use a Go release that fixes the known standard library vulnerabilities reported for 1.26.8, including in `net/http`, `crypto/tls`, and `html/template`. Nothing else changes.
+
 ## 0.12.0 (2026-12-14)
 
 - After the callsign is saved and one bulletin exists, the panel offers a radio wizard. It tells a USB radio with built-in sound and CAT, an external sound interface, and a hardware KISS TNC apart, and it says which one it found. You can choose a different path. When more than one kind is plugged in, you choose. Each step says what will change and applies it only after you confirm. Cancel and back write nothing. A station with no radio still finishes the first hour. The checklist for the day a radio is plugged in is in `docs/radio.md`.
