@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.1 (2026-12-24)
 
 - The Go toolchain pin in `go.mod` moves from 1.26.8 to 1.26.12. Builds and CI now use a Go release that fixes the known standard library vulnerabilities reported for 1.26.8, including in `net/http`, `crypto/tls`, and `html/template`. Nothing else changes.
 - On the settings page, each free USB serial port has a Detect this port button. It asks only that port, like `crossbeam devices --detect --port`. A port a setting already uses has no button.
