@@ -2,7 +2,7 @@ module github.com/bbeamer41/crossbeam
 
 go 1.22
 
-toolchain go1.26.8
+toolchain go1.26.12
 
 require (
 	golang.org/x/crypto v0.31.0
