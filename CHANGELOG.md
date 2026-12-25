@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Until the sysop password is saved, the first-run password page opens without a code only from the same computer, over `127.0.0.1`, `::1`, or the local socket. From another computer it asks for a one-time setup code first. The code is printed in the service log when Crossbeam starts with no password saved, and `crossbeam status --socket` shows it while the service runs. The code stops working once a password is saved. Another computer without the code sees a page that says where to find it, and wrong codes from one address are slowed down after several tries.
 - The radio wizard no longer adds the Graywolf sound devices, the channel, PTT, or the KISS listen a second time when a step is confirmed again after Back, after choosing another path, or after Detect is chosen again. A sound device step that failed halfway adds only the missing half when it is confirmed again. On the password step, empty boxes keep the password already set in this panel session.
 - The README, the peer docs, and the help beside the three peer settings now say plainly that peer forwarding over the AX/UDP link, telnet, and FBB TCP trusts the peer's IP address and is meant for a trusted LAN or VPN only, not the open internet.
 
