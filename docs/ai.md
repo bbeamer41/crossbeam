@@ -1,5 +1,7 @@
 # AI assistant
 
+The AI assistant is frozen until after 1.0. It gets no new work for now, it may change, and it is not part of the 1.0 focus.
+
 Use this when a connected station should be able to type `AI` and ask a question. The model runs on a computer on your own network. The assistant is off until you turn it on. You remain the control operator for every reply.
 
 Crossbeam talks to [Ollama](https://ollama.com) directly, with its own `/api/chat` interface and nothing in between. A server that speaks the OpenAI chat format, such as [Open WebUI](https://openwebui.com), LM Studio, or llama.cpp, works too. Crossbeam sends the question to the address you save and nowhere else, and it does not use an HTTP proxy from the environment.

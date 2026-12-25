@@ -1,5 +1,7 @@
 # MCP
 
+The MCP write tools (`save_article`, `delete_article`, `publish_pages`, and `ingest_pages`) are frozen until after 1.0. They get no new work for now, they may change, and they are not part of the 1.0 focus. They are on by default and can change bulletins, so only connect MCP clients you trust.
+
 Use this when a program on this computer should list, read, and save bulletins through the Model Context Protocol. The session uses standard input and standard output. It does not open a network port, and it does not start NomadNet.
 
 The operating system user who starts the process is the boundary. There is no password on this channel. The state directory is the `--state` flag. The default is `crossbeam-state`. With the service layout, that directory is mode `0700`, so the `crossbeam` user is the one that can open it.
