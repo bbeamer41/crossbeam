@@ -99,7 +99,9 @@ func (a *app) radioPost(w http.ResponseWriter, r *http.Request, local bool) {
 	defer a.wizMu.Unlock()
 	switch op {
 	case "detect":
+		prev := a.wiz
 		a.wiz = wizard.NewSession(wizard.Classify(a.radioSnapshot()))
+		a.wiz.ResumeFrom(prev)
 		a.wiz.Result = "Detect only reads the port list and the sound devices. Nothing was changed."
 		a.radioPageLocked(w, r, local, a.wiz.View(), "")
 	case "usb-radio", "interface", "tnc":
