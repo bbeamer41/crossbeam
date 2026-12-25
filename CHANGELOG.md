@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- NET/ROM, the AI assistant, and the MCP write tools are marked frozen until after 1.0 in the docs, the README feature list, and the help beside the AI assistant setting. The MCP write tools stay on by default, and nothing they do changes.
 - The radio wizard no longer adds the Graywolf sound devices, the channel, PTT, or the KISS listen a second time when a step is confirmed again after Back, after choosing another path, or after Detect is chosen again. A sound device step that failed halfway adds only the missing half when it is confirmed again. On the password step, empty boxes keep the password already set in this panel session.
 - The README, the peer docs, and the help beside the three peer settings now say plainly that peer forwarding over the AX/UDP link, telnet, and FBB TCP trusts the peer's IP address and is meant for a trusted LAN or VPN only, not the open internet.
 

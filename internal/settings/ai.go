@@ -48,7 +48,7 @@ var aiFields = []Field{
 	{
 		Key:     KeyAIEnabled,
 		Label:   "AI assistant",
-		Help:    "Let callers chat with an AI model that runs on a computer on your own network. A caller types AI at the station prompt to start, /EXIT to come back to the prompt, and BYE to disconnect. It is off until you turn it on. You are still the control operator for every reply this station sends, and each question and reply is written to the AI log so you can review it.",
+		Help:    "Let callers chat with an AI model that runs on a computer on your own network. A caller types AI at the station prompt to start, /EXIT to come back to the prompt, and BYE to disconnect. It is off until you turn it on. You are still the control operator for every reply this station sends, and each question and reply is written to the AI log so you can review it. (Frozen until after 1.0)",
 		Kind:    KindBool,
 		Default: "false",
 	},
