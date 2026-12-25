@@ -6,7 +6,7 @@ The bytes are AX.25 connected mode over UDP. This is the encapsulation in RFC 12
 
 The link is off until `link.listen` is set. Each node lists the stations it will call in `link.peers`. A node answers a station that calls it.
 
-A listed station is accepted only from the IP address in that list. While that session is open, the reply uses the UDP port the packet came from. The next call uses the port in `link.peers` again. A listed callsign from any other address is dropped, and that drop is logged. Any other caller is answered at the address it used and can use the prompt.
+A listed station is accepted only from the IP address in that list. While that session is open, the reply uses the UDP port the packet came from. The next call uses the port in `link.peers` again. A listed callsign from any other address is dropped, and that drop is logged. Peer forwarding trusts the peer's IP address. A listed station is accepted from its IP address on any port, so any program on that computer can forward as that station. Use peer forwarding on a trusted LAN or VPN only, not on the open internet. Any other caller is answered at the address it used and can use the prompt.
 
 Bulletin forwarding on AX/UDP is accepted only from a listed station. A station on the KISS port can forward only after the advisory FCC lookup confirms that callsign as an active amateur license. The lookup is described in [radio.md](radio.md). A NET/ROM circuit does not accept a forward.
 

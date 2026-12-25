@@ -67,6 +67,8 @@ That upgrade also installs Graywolf when it is not already installed. `sudo apt 
 
 A fresh install is already set to these ports. The panel uses port 8443 on all network interfaces (`0.0.0.0`). Telnet uses `0.0.0.0:8010`. FBB-style TCP uses `0.0.0.0:8011`. TCP KISS uses `127.0.0.1:8001`. Those open after the callsign is saved and the service is restarted. Clear a box to turn that port off. AGW is Graywolf's port `0.0.0.0:8000`. Turn it on in Graywolf. The radio stays quiet until Graywolf has a channel. The FCC lookup is advisory and only logged.
 
+Peer forwarding over the AX/UDP link, telnet, and FBB TCP trusts the peer's IP address. Use it on a trusted LAN or VPN only, not on the open internet. See [docs/peers.md](docs/peers.md) and [docs/link.md](docs/link.md).
+
 ## What you can add later
 
 The packet link, NET/ROM, NomadNet, MeshCore, and the assistant stay off while their settings are empty. Telnet, forwarding, and the modem address are already filled in. They open after the callsign is saved and the service is restarted. The radio stays quiet until Graywolf answers on port 8001.

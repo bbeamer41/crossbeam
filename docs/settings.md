@@ -66,7 +66,7 @@ A hostname is saved without looking it up. At start it must resolve to one addre
 
 ## link.peers
 
-Stations this node will call. Write each one as CALL@host:port, separated by spaces or commas, such as W1AW-1@192.168.1.20:10093. Bulletin forwarding on the packet link is accepted only from a station in this list. A station that is not listed can still reach the keyboard prompt. The list is read the next time Crossbeam starts.
+Stations this node will call. Write each one as CALL@host:port, separated by spaces or commas, such as W1AW-1@192.168.1.20:10093. Bulletin forwarding on the packet link is accepted only from a station in this list. A station that is not listed can still reach the keyboard prompt. The list is read the next time Crossbeam starts. Peer forwarding trusts the IP address of the peer on any port, so use it on a trusted LAN or VPN only, not on the open internet.
 
 Each callsign is stored in uppercase. SSID 0 is stored without a suffix. At most 32 stations. A hostname in an entry is resolved when the link starts, and it must resolve to one address. This node answers the prompt for a station that is not listed. Bulletin forwarding on AX/UDP is accepted only from a station in this list. The list is also who this node will call. While a session with that station is open, the reply goes to the address the request came from. The next call uses the port in this list again.
 
@@ -118,7 +118,7 @@ A hostname is saved without looking it up. At start it must resolve to one addre
 
 ## telnet.peers
 
-Stations this node will call over telnet. Write each one as CALL@host:port, such as W1AW-1@192.168.1.20:8010. Anyone who can open the port can reach the keyboard prompt. Bulletin forwarding on telnet is accepted only from a station in this list. The list is read the next time Crossbeam starts.
+Stations this node will call over telnet. Write each one as CALL@host:port, such as W1AW-1@192.168.1.20:8010. Anyone who can open the port can reach the keyboard prompt. Bulletin forwarding on telnet is accepted only from a station in this list. The list is read the next time Crossbeam starts. Peer forwarding trusts the IP address of the peer, so use it on a trusted LAN or VPN only, not on the open internet.
 
 Each callsign is stored in uppercase. SSID 0 is stored without a suffix. At most 32 stations. A hostname is resolved when the node starts, and it must resolve to one address. This list is who this node will call. Answering the telnet prompt does not require the caller to be listed. Bulletin forwarding is accepted only from an address in this list.
 
@@ -134,7 +134,7 @@ An empty value does not open a socket. A fresh install uses `0.0.0.0:8011`. The 
 
 ## fbb.peers
 
-Stations this node will forward bulletins to over TCP. Write each one as CALL@host:port, such as W1AW-1@192.168.1.20:8011. Crossbeam uses this list when the station is not already in the packet-link list. An incoming forward is accepted only from a station in this list. The list is read the next time Crossbeam starts.
+Stations this node will forward bulletins to over TCP. Write each one as CALL@host:port, such as W1AW-1@192.168.1.20:8011. Crossbeam uses this list when the station is not already in the packet-link list. An incoming forward is accepted only from a station in this list. The list is read the next time Crossbeam starts. Peer forwarding trusts the IP address of the peer, so use it on a trusted LAN or VPN only, not on the open internet.
 
 The entry rules match `telnet.peers`. `crossbeam bulletin send` uses this list only when the station is not in `link.peers`. An incoming forward is accepted only from an address in this list. The author stored from an accepted proposal is still the callsign written in the proposal.
 
