@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 K5LEB */
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Palette and type match tprs.beaming.technology. The fonts are bundled. */
+/* The fonts are bundled. */
 
 @font-face {
   font-family: "Source Sans 3";
@@ -178,13 +178,6 @@ header.site .header-inner {
 }
 
 .brand:hover { color: var(--chrome); }
-
-.brand-mark {
-  display: block;
-  width: auto;
-  height: 112px;
-  flex: 0 0 auto;
-}
 
 .brand-lockup {
   display: flex;
@@ -788,7 +781,6 @@ body.kind-setup label + input + label { margin-top: 0.85rem; }
 }
 
 @media (max-width: 800px) {
-  .brand-mark { height: 84px; }
   .brand-full { max-width: 11rem; }
   .previews, #compose { grid-template-columns: 1fr; }
   main { padding: 1.35rem 0 1.8rem; }

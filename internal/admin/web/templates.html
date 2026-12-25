@@ -7,7 +7,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} — {{.Station}}</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/app.css">
 </head>
@@ -16,9 +15,8 @@
 <header class="site">
 <div class="wrap header-inner">
 <a class="brand" href="/">
-<img class="brand-mark" src="/mark.svg" width="152" height="148" alt="">
 <span class="brand-lockup">
-<span class="brand-full">{{if .Callsign}}{{.Callsign}}{{else}}Texas Packet Radio Society{{end}}</span>
+<span class="brand-full">{{if .Callsign}}{{.Callsign}}{{else}}Crossbeam{{end}}</span>
 <span class="brand-station">{{.Station}}</span>
 </span>
 </a>
@@ -408,7 +406,6 @@
 </main>
 <footer>
 <div class="wrap">
-<p>Presented by Texas Packet Radio Society</p>
 <p>Crossbeam {{.Version}}</p>
 </div>
 </footer>
