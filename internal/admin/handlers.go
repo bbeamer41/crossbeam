@@ -141,7 +141,7 @@ type page struct {
 	PromptBye  bool
 	// Rules is the password criteria on the first-launch page.
 	Rules []string
-	// Callsign replaces the society name in the header after it is saved.
+	// Callsign is shown in the header after it is saved. Before that the header says Crossbeam.
 	Callsign string
 	// Devices are the USB serial ports on the settings page. Detected is
 	// the last Detect on this page, and DetectNote explains a refused one.
@@ -266,7 +266,7 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request, local bool) {
 }
 
 // webAsset is one file the panel serves without a session.
-// The mark, the favicon, the stylesheet, the theme script, and the fonts
+// The stylesheet, the theme script, and the fonts
 // are public. theme.js has to load on the sign-in pages before the first
 // paint. app.js stays behind the session check.
 type webAsset struct {
@@ -277,8 +277,6 @@ type webAsset struct {
 var publicAssets = map[string]webAsset{
 	"/app.css":                         {name: "web/app.css", ctype: "text/css; charset=utf-8"},
 	"/theme.js":                        {name: "web/theme.js", ctype: "text/javascript; charset=utf-8"},
-	"/mark.svg":                        {name: "web/mark.svg", ctype: "image/svg+xml"},
-	"/favicon.svg":                     {name: "web/favicon.svg", ctype: "image/svg+xml"},
 	"/fonts/source-sans-3-latin.woff2": {name: "web/fonts/source-sans-3-latin.woff2", ctype: "font/woff2"},
 	"/fonts/source-sans-3-italic-latin.woff2": {name: "web/fonts/source-sans-3-italic-latin.woff2", ctype: "font/woff2"},
 	"/fonts/source-serif-4-600-latin.woff2":   {name: "web/fonts/source-serif-4-600-latin.woff2", ctype: "font/woff2"},
@@ -1259,7 +1257,7 @@ func (a *app) render(w http.ResponseWriter, status int, view page) {
 }
 
 // savedCallsign is the station callsign already stored. An empty result
-// leaves the society name in the header.
+// leaves Crossbeam in the header.
 func (a *app) savedCallsign() string {
 	current, err := a.st.Settings(context.Background())
 	if err != nil {
