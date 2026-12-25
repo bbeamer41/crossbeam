@@ -109,13 +109,13 @@ Compose shows the packet bulletin and the NomadNet page for one article before y
 | Article store | One copy of each note. The format is [docs/article.md](docs/article.md). |
 | AX/UDP link | `crossbeam connect` reaches another node's prompt. Port 10093 is the usual choice. A listed station is dialed directly. |
 | Telnet | A station in `telnet.peers` is dialed over telnet. |
-| NET/ROM | A station a listed neighbor has announced is reached across more than one hop. |
+| NET/ROM | A station a listed neighbor has announced is reached across more than one hop. Frozen until after 1.0. |
 | KISS radio | When `kiss.tnc` is set, a station with no listing and no route is dialed at 1200 baud. |
 | FBB bulletins | `crossbeam bulletin send` publishes stored articles and takes the peer's bulletins. It uses FBB TCP when the station is in `fbb.peers` and not in `link.peers`. |
 | NomadNet pages | `crossbeam page publish` writes each article into a pages directory. `crossbeam page ingest` reads a page back. The article stays in the store when that directory is unavailable. |
 | MeshCore | When `mesh.device` is set, a companion radio announces the station callsign. A MeshCore user messages it like any other contact. `LIST` and `READ` use the same store. |
-| AI assistant | When `ai.enabled` is on, a caller types `AI` at the prompt and chats with a model on your own network. MeshCore and Reticulum can reach it after you approve each sender. |
-| MCP | `crossbeam mcp` serves the store over standard input and output. It can preview an article and report the panel address. It does not open a network port. |
+| AI assistant | When `ai.enabled` is on, a caller types `AI` at the prompt and chats with a model on your own network. MeshCore and Reticulum can reach it after you approve each sender. Frozen until after 1.0. |
+| MCP | `crossbeam mcp` serves the store over standard input and output. It can preview an article and report the panel address. It does not open a network port. Its write tools are on by default and are frozen until after 1.0. |
 | Radio dial | The settings page can choose a plugged-in radio and set its frequency and mode. Hamlib does that. Graywolf still sends the audio and keys the transmitter. |
 
 Crossbeam does not modulate audio, and it does not start NomadNet. The radio wizard starts Graywolf only after you confirm that step. The package installs Graywolf beside it and leaves that service stopped until then. The FCC license lookup is advisory: it is logged and never keeps the radio off the air. 9600 baud is not a supported mode. The package installs `/usr/bin/crossbeam` and does not enable the Crossbeam service.
