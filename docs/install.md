@@ -72,9 +72,21 @@ Start the service, open the panel, and set the password on the first page. There
 - Use at most 72 bytes.
 - Type the same password in both boxes.
 
-Anyone who can open that page can set the password, so save it before other people can reach the computer. The next visit asks you to sign in with it.
+Until a password is saved, the first page opens without a code only in a browser on the same computer, at `https://127.0.0.1:8443`. If you open it from another computer, the page asks for a one-time setup code first. Crossbeam makes that code each time it starts with no password saved. The code is in the service log, on a line that starts with `setup code`:
 
-The command can set or change the password later. It asks twice and does not save the password when the two entries differ. It is not stored in the command line.
+```bash
+sudo journalctl -u crossbeam -b
+```
+
+The status command shows it too, when it talks to the running service:
+
+```bash
+crossbeam status --socket /run/crossbeam/crossbeam.sock
+```
+
+Type the code on the page, and the password form opens. The code stops working as soon as a password is saved, and a restart makes a new one. The next visit asks you to sign in with the password.
+
+The command can also set the first password, before anyone opens the page, and it can change the password later. It asks twice and does not save the password when the two entries differ. It is not stored in the command line.
 
 ```bash
 sudo -u crossbeam crossbeam sysop password --state /var/lib/crossbeam

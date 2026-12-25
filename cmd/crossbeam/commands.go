@@ -161,6 +161,9 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	fmt.Fprintf(stdout, "crossbeam %s\n%s\nunix socket %s\ncertificate sha256 %s\n", version, running.URL, running.SocketPath, running.CertSHA256)
 	if !has {
 		fmt.Fprintln(stdout, "sysop password is not set. Open the panel and set it there.")
+		if code := running.SetupCode(ctx); code != "" {
+			fmt.Fprintf(stdout, "setup code %s (needed only when the first page is opened from another computer)\n", code)
+		}
 	}
 	if currentNode != nil {
 		if addr := currentNode.LocalAddr(); addr != nil {
@@ -863,12 +866,16 @@ func cmdStatus(ctx context.Context, args []string, stdout, stderr io.Writer) int
 			Public  bool   `json:"public"`
 			URL     string `json:"url"`
 			Cert    string `json:"cert_sha256"`
+			Setup   string `json:"setup_code"`
 		}
 		if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
 			fmt.Fprintf(stderr, "crossbeam: %s\n", err)
 			return 1
 		}
 		fmt.Fprintf(stdout, "crossbeam %s\nlisten: %s\npublic: %t\nurl: %s\ncertificate sha256: %s\n", body.Version, body.Listen, body.Public, body.URL, body.Cert)
+		if body.Setup != "" {
+			fmt.Fprintf(stdout, "setup code: %s (needed only when the first page is opened from another computer)\n", body.Setup)
+		}
 		return 0
 	}
 	current, err := back.st.Settings(ctx)
