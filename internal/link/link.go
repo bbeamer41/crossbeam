@@ -160,6 +160,11 @@ type Node struct {
 	radioKnown   map[string]radioResult
 	radioJobs    map[string]*radioJob
 	radioBusy    int
+	// radioPins keeps a panel call on the KISS radio even when that
+	// callsign is also a listed AX/UDP station. The count drops when
+	// the panel session closes.
+	radioPinMu sync.Mutex
+	radioPins  map[string]int
 
 	telnetLn net.Listener
 	fbbLn    net.Listener
@@ -495,6 +500,12 @@ func (n *Node) transmit(remote ax25.Address, frame ax25.Frame) {
 	addr := n.lookupAddr(remote)
 	n.mu.Unlock()
 	if drop != nil && drop(frame) {
+		return
+	}
+	// A panel call stays on the radio for the whole session, including
+	// when the same callsign is listed for AX/UDP.
+	if n.radioPinned(remote) && n.kissAddress() != "" {
+		n.writeKiss(frame)
 		return
 	}
 	// A station that has a UDP route stays on UDP. A closed socket does
@@ -1384,6 +1395,10 @@ func terminalCommand(line string) (string, string) {
 		return "", ""
 	}
 }
+
+// TerminalError is the text an operator can be shown. Paths, database
+// names, and similar details are replaced with a plain failure.
+func TerminalError(err error) string { return termErr(err) }
 
 func termErr(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {

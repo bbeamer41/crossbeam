@@ -78,3 +78,30 @@
     timer = window.setTimeout(preview, 250);
   });
 })();
+
+(function () {
+  var screen = document.getElementById("connect-screen");
+  if (!screen) {
+    return;
+  }
+  var phase = screen.getAttribute("data-phase") || "";
+  if (phase !== "calling" && phase !== "up") {
+    return;
+  }
+  window.setInterval(function () {
+    fetch("/api/connect", {credentials: "same-origin"}).then(function (res) {
+      return res.json();
+    }).then(function (data) {
+      if (!data) {
+        return;
+      }
+      var pre = document.getElementById("connect-text");
+      if (pre && typeof data.transcript === "string") {
+        pre.textContent = data.transcript;
+      }
+      if (data.phase && data.phase !== phase) {
+        window.location.reload();
+      }
+    }).catch(function () {});
+  }, 1000);
+})();

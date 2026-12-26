@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -626,4 +627,184 @@ func pad5(n int) string {
 func peerNode(t *testing.T, pc *net.UDPConn, call string) *Node {
 	t.Helper()
 	return &Node{local: mustCall(t, call), pc: pc}
+}
+
+func TestDialRadioUsesKissForAListedStation(t *testing.T) {
+	ln := listenTCP(t)
+	got := acceptOne(t, ln)
+	udp := listenUDP(t, "127.0.0.1")
+	node, err := Listen(Config{
+		Bind: "127.0.0.1:0", Local: mustCall(t, "K5LEB"), Kiss: ln.Addr().String(),
+		KissRetry: 30 * time.Millisecond, T1: 150 * time.Millisecond, N2: 8,
+		TelnetPeers: "W1AW-1@127.0.0.1:9",
+		License: func(context.Context, string) (bool, error) {
+			return false, errors.New("fcc unavailable")
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { node.Close() })
+	mustPeers(t, node, peerNode(t, udp, "W1AW-1"))
+	conn := waitConn(t, got, 2*time.Second)
+	defer conn.Close()
+	dec := &kiss.Decoder{}
+	_ = readKissUntil(t, conn, dec, 2*time.Second, func(all []kiss.Frame) bool {
+		return countCmd(all, kiss.CmdTXDelay) > 0
+	})
+	drainUDP(udp)
+
+	watch, stopWatch := context.WithCancel(context.Background())
+	udpSABM := make(chan struct{}, 4)
+	go func() {
+		buf := make([]byte, 2048)
+		for watch.Err() == nil {
+			_ = udp.SetReadDeadline(time.Now().Add(40 * time.Millisecond))
+			n, _, err := udp.ReadFromUDP(buf)
+			if err != nil || watch.Err() != nil {
+				continue
+			}
+			frame, err := ax25.Decode(append([]byte(nil), buf[:n]...))
+			if err == nil && ax25.IsSABM(frame.Control) && frame.Dest.String() == "W1AW-1" {
+				select {
+				case udpSABM <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}()
+
+	listed := make(chan struct{}, 1)
+	disconnected := make(chan struct{}, 1)
+	ours := node.Local()
+	peerCall := mustCall(t, "W1AW-1")
+	go func() {
+		buf := make([]byte, 2048)
+		answered := false
+		for {
+			_ = conn.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+			n, err := conn.Read(buf)
+			if n > 0 {
+				for _, item := range dec.Push(buf[:n]) {
+					if item.Command != kiss.CmdData {
+						continue
+					}
+					frame, decErr := ax25.DecodeBody(item.Data)
+					if decErr != nil {
+						continue
+					}
+					if ax25.IsSABM(frame.Control) && frame.Dest.Equal(peerCall) && !answered {
+						answered = true
+						ua := ax25.Frame{Dest: ours, Src: peerCall, Command: false, Control: ax25.UA | 0x10}
+						_, _ = conn.Write(kiss.Encode(kiss.CmdData, ua.EncodeBody()))
+						banner := ax25.Frame{
+							Dest: ours, Src: peerCall, Command: true,
+							Control: ax25.IControl(0, 0, false), PID: ax25.PIDText, Info: []byte("W1AW-1 BBS\r"),
+						}
+						_, _ = conn.Write(kiss.Encode(kiss.CmdData, banner.EncodeBody()))
+					}
+					if ax25.IsI(frame.Control) && strings.Contains(string(frame.Info), "LIST") {
+						rr := ax25.Frame{
+							Dest: ours, Src: peerCall, Command: false,
+							Control: ax25.SControl(ax25.RR, (ax25.NS(frame.Control)+1)&7, false),
+						}
+						_, _ = conn.Write(kiss.Encode(kiss.CmdData, rr.EncodeBody()))
+						select {
+						case listed <- struct{}{}:
+						default:
+						}
+					}
+					if ax25.IsDISC(frame.Control) {
+						ua := ax25.Frame{Dest: ours, Src: peerCall, Command: false, Control: ax25.UA | 0x10}
+						_, _ = conn.Write(kiss.Encode(kiss.CmdData, ua.EncodeBody()))
+						select {
+						case disconnected <- struct{}{}:
+						default:
+						}
+					}
+				}
+			}
+			if err != nil && !errors.Is(err, os.ErrDeadlineExceeded) && !isTimeout(err) {
+				return
+			}
+		}
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	stream, err := node.DialRadio(ctx, "W1AW-1")
+	cancel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 64)
+	_ = readSome(t, stream, buf, 2*time.Second)
+	if !strings.Contains(string(buf), "W1AW-1 BBS") {
+		t.Fatalf("banner %q", buf)
+	}
+	if _, err := io.WriteString(stream, "LIST\r"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-listed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("peer did not receive LIST")
+	}
+	select {
+	case <-udpSABM:
+		t.Fatal("listed station was called on UDP")
+	default:
+	}
+	if err := stream.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-disconnected:
+	case <-time.After(800 * time.Millisecond):
+		t.Fatal("disconnect did not go out on KISS")
+	}
+	stopWatch()
+	time.Sleep(80 * time.Millisecond)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- answerSABM(udp, node.Local(), mustCall(t, "W1AW-1"), []byte("udp\r"))
+	}()
+	ctx, cancel = context.WithTimeout(context.Background(), 2*time.Second)
+	again, err := node.Dial(ctx, "W1AW-1")
+	cancel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = again.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func isTimeout(err error) bool {
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
+func readSome(t *testing.T, r io.Reader, buf []byte, d time.Duration) int {
+	t.Helper()
+	type got struct {
+		n   int
+		err error
+	}
+	ch := make(chan got, 1)
+	go func() {
+		n, err := r.Read(buf)
+		ch <- got{n, err}
+	}()
+	select {
+	case result := <-ch:
+		if result.n == 0 && result.err != nil {
+			t.Fatal(result.err)
+		}
+		return result.n
+	case <-time.After(d):
+		t.Fatal("read timed out")
+	}
+	return 0
 }

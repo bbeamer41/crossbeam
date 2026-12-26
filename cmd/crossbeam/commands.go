@@ -148,6 +148,16 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}
 		return node.SetKiss(addr)
 	})
+	running.SetRadioCall(func(ctx context.Context, call string) (io.ReadWriteCloser, error) {
+		linkMu.Lock()
+		n := node
+		ready := linkReady
+		linkMu.Unlock()
+		if !ready || n == nil {
+			return nil, errors.New("radio is off")
+		}
+		return n.DialRadio(ctx, call)
+	})
 	started, err := startLink(ctx, st, assistant, ids, license, running.SocketPath, mode, fs, *linkFlag, *peersFlag, *kissFlag, *telnetFlag, *telnetPeersFlag, *fbbFlag, *fbbPeersFlag)
 	linkMu.Lock()
 	node = started

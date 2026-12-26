@@ -29,6 +29,7 @@
 <li><a href="/compose"{{if eq .Kind "compose"}} aria-current="page"{{end}}>Compose</a></li>
 <li><a href="/bulletins"{{if or (eq .Kind "articles") (eq .Kind "bulletin")}} aria-current="page"{{end}}>Bulletins</a></li>
 <li><a href="/prompt"{{if eq .Kind "prompt"}} aria-current="page"{{end}}>Prompt</a></li>
+{{if .Callsign}}<li><a href="/connect"{{if eq .Kind "connect"}} aria-current="page"{{end}}>Connect</a></li>{{end}}
 <li>
 <form method="post" action="/logout">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -328,6 +329,76 @@
 <button type="submit">Send</button>
 </div>
 </form>
+{{end}}
+{{end}}
+{{if eq .Kind "connect"}}
+<h1>Connect</h1>
+{{if not .Callsign}}
+<p class="lede">Save your callsign first. Nothing is sent on the radio until then.</p>
+{{else if .ConnectLive}}
+<p class="lede">{{if eq .ConnectPhase "calling"}}Calling {{.ConnectCall}} on the radio.{{else}}Connected to {{.ConnectCall}} on the radio.{{end}}</p>
+<p class="help">This keys the radio on the packet frequency already set.</p>
+{{if .ConnectFreqSet}}<p>The packet frequency already set is {{.ConnectFreq}} MHz.</p>{{else}}<p>The radio stays on its current dial.</p>{{end}}
+<p class="help">The other station understands ?, LIST, READ, and BYE.</p>
+<section class="prompt-screen" id="connect-screen" data-phase="{{.ConnectPhase}}">
+<pre id="connect-text">{{.Transcript}}</pre>
+</section>
+{{if eq .ConnectPhase "calling"}}
+<form method="post" action="/connect">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="op" value="stop">
+<button type="submit">Stop</button>
+</form>
+{{else}}
+<form method="post" action="/connect">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="op" value="send">
+<label for="connect-line">Command</label>
+<div class="prompt-line">
+<input id="connect-line" name="line" type="text" maxlength="236" autocomplete="off">
+<button type="submit">Send</button>
+</div>
+</form>
+<form method="post" action="/connect">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="op" value="disconnect">
+<button type="submit">Disconnect</button>
+</form>
+{{end}}
+<script src="/app.js"></script>
+{{else if not .ConnectReady}}
+<p class="lede">The radio is not on yet. <a href="/radio">Open the radio wizard</a>.</p>
+{{else}}
+<p class="lede">Connect keys the radio on the packet frequency already set.</p>
+{{if .ConnectFreqSet}}<p>The packet frequency already set is {{.ConnectFreq}} MHz.</p>{{else}}<p>The radio stays on its current dial.</p>{{end}}
+<p class="help">The other station understands ?, LIST, READ, and BYE.</p>
+<form method="post" action="/connect">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="op" value="connect">
+<label for="connect-call">Callsign</label>
+<input id="connect-call" name="call" type="text" maxlength="9" autocomplete="off" spellcheck="false">
+<button type="submit">Connect</button>
+</form>
+{{if .Recent}}
+<h2>Recent</h2>
+<ul class="recent-calls">
+{{range .Recent}}
+<li>
+<form method="post" action="/connect">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="op" value="connect">
+<input type="hidden" name="call" value="{{.}}">
+<button type="submit">{{.}}</button>
+</form>
+</li>
+{{end}}
+</ul>
+{{end}}
+{{if .Transcript}}
+<section class="prompt-screen">
+<pre>{{.Transcript}}</pre>
+</section>
+{{end}}
 {{end}}
 {{end}}
 {{if eq .Kind "bulletin"}}

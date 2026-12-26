@@ -56,6 +56,12 @@ type app struct {
 	models      func(context.Context) ([]radio.Model, error)
 	wizMu       sync.Mutex
 	wiz         *wizard.Session
+	// One radio call for every signed-in browser. callRadio is the
+	// live node's dial, installed by serve.
+	callMu    sync.Mutex
+	callRadio radioCaller
+	callGen   int
+	call      *liveCall
 }
 
 // detectGap is the shortest time between two Detect runs.
@@ -136,9 +142,19 @@ type page struct {
 	// exists, until the modem answers. The full settings page stays up.
 	WizardOffer bool
 	Wizard      wizard.View
-	// Transcript is the practice prompt. PromptBye is true after BYE.
+	// Transcript is the practice prompt, or the live radio call.
+	// PromptBye is true after BYE on the practice page.
 	Transcript string
 	PromptBye  bool
+	// ConnectReady is true when a callsign is saved and the radio can
+	// be called. ConnectLive is a call that is still going out or up.
+	ConnectReady   bool
+	ConnectLive    bool
+	ConnectPhase   string
+	ConnectCall    string
+	ConnectFreq    string
+	ConnectFreqSet bool
+	Recent         []string
 	// Rules is the password criteria on the first-launch page.
 	Rules []string
 	// Callsign is shown in the header after it is saved. Before that the header says Crossbeam.
@@ -232,6 +248,12 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request, local bool) {
 		a.promptPage(w, r, local, "", false, "")
 	case r.URL.Path == "/prompt" && r.Method == http.MethodPost:
 		a.promptPost(w, r, local)
+	case r.URL.Path == "/connect" && r.Method == http.MethodGet:
+		a.connectPage(w, r, local, "")
+	case r.URL.Path == "/connect" && r.Method == http.MethodPost:
+		a.connectPost(w, r, local)
+	case r.URL.Path == "/api/connect" && r.Method == http.MethodGet:
+		a.connectStatus(w, r, local)
 	case r.URL.Path == "/radio" && r.Method == http.MethodGet:
 		a.radioPage(w, r, local, wizard.View{}, "")
 	case r.URL.Path == "/radio" && r.Method == http.MethodPost:

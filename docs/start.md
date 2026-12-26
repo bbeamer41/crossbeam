@@ -81,6 +81,8 @@ The Crossbeam package already installed Graywolf. The modem address is already `
 
 Crossbeam looks both stations up with the FCC in the background. The lookup is advisory. A brand-new callsign that the FCC does not list yet is noted in the log, and the radio still works.
 
+When the radio is on, open Connect, type the callsign, and press Connect.
+
 ## The rest can wait
 
 Telnet and forwarding are already filled in. They open when the callsign is saved and the service is restarted. The modem address is already filled in, and the radio stays quiet until Graywolf answers. The link, NET/ROM, NomadNet, MeshCore, and the assistant stay off until you set them. Each one has its own document. You do not need any of them for the first hour.

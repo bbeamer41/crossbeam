@@ -6,8 +6,10 @@ package link
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bbeamer41/crossbeam/internal/ax25"
@@ -228,7 +230,9 @@ func (n *Node) takeKiss(item kiss.Frame) {
 	n.mu.Lock()
 	udp := n.lookupAddr(frame.Src) != nil
 	n.mu.Unlock()
-	if udp {
+	// A listed station is normally ignored on the radio. A panel call
+	// pins that callsign so the answer can come back on KISS.
+	if udp && !n.radioPinned(frame.Src) {
 		return
 	}
 	// The FCC lookup for the caller is advisory and runs in the
@@ -283,6 +287,24 @@ func (n *Node) SetKiss(addr string) error {
 	return nil
 }
 
+// DialRadio opens an AX.25 session on the KISS port. It does not use a
+// listed AX/UDP peer, a telnet peer, or a NET/ROM route. The call stays
+// on the radio until the caller closes the session. The FCC lookup is
+// advisory and is logged. Bulletin forwarding does not use this path.
+func (n *Node) DialRadio(ctx context.Context, call string) (io.ReadWriteCloser, error) {
+	addr, err := ax25.Parse(call)
+	if err != nil {
+		return nil, err
+	}
+	n.pinRadio(addr)
+	st, err := n.dialRadio(ctx, addr)
+	if err != nil {
+		n.unpinRadio(addr)
+		return nil, err
+	}
+	return &pinnedRadio{ReadWriteCloser: st, release: func() { n.unpinRadio(addr) }}, nil
+}
+
 // dialRadio opens an AX.25 session on the KISS port. The callsign does
 // not have to be listed. The FCC lookup is advisory and is logged.
 // Bulletin forwarding does not use this path.
@@ -297,4 +319,49 @@ func (n *Node) dialRadio(ctx context.Context, addr ax25.Address) (*ax25.Stream, 
 		return nil, errors.New("radio is not ready")
 	}
 	return n.sw.Dial(ctx, addr)
+}
+
+func (n *Node) pinRadio(addr ax25.Address) {
+	n.radioPinMu.Lock()
+	defer n.radioPinMu.Unlock()
+	if n.radioPins == nil {
+		n.radioPins = map[string]int{}
+	}
+	n.radioPins[addr.String()]++
+}
+
+func (n *Node) unpinRadio(addr ax25.Address) {
+	n.radioPinMu.Lock()
+	defer n.radioPinMu.Unlock()
+	key := addr.String()
+	n.radioPins[key]--
+	if n.radioPins[key] <= 0 {
+		delete(n.radioPins, key)
+	}
+}
+
+func (n *Node) radioPinned(addr ax25.Address) bool {
+	n.radioPinMu.Lock()
+	defer n.radioPinMu.Unlock()
+	return n.radioPins[addr.String()] > 0
+}
+
+// pinnedRadio drops the radio pin when the panel closes the session.
+type pinnedRadio struct {
+	io.ReadWriteCloser
+	once    sync.Once
+	release func()
+}
+
+func (p *pinnedRadio) Close() error {
+	// The peer's acknowledgement has to be accepted on KISS. Dropping
+	// the pin first would hide that frame when the callsign is also a
+	// listed AX/UDP station, and the disconnect would never be sent.
+	err := p.ReadWriteCloser.Close()
+	p.once.Do(func() {
+		if p.release != nil {
+			p.release()
+		}
+	})
+	return err
 }

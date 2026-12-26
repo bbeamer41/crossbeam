@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The panel Connect page calls one station the radio can hear. It uses the radio even when that callsign is also listed for AX/UDP, telnet, or NET/ROM. `crossbeam connect` still tries those other paths first.
+
 ## 0.12.2 (2026-12-26)
 
 - After Crossbeam restarts, the radio wizard reads the sound devices, channel, PTT, and KISS listen Graywolf already has. Confirming those steps again does not add a second sound device, and the modem step does not post a second KISS listen.

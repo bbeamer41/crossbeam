@@ -87,6 +87,8 @@ KISS timing bytes are sent first, so a hardware TNC still gets its parameters. T
 4. Otherwise, when `kiss.tnc` is set, the callsign is dialed on the radio. It does not have to be in `link.peers`. The FCC lookup for it is advisory and is logged.
 5. Otherwise the command reports that the callsign is not listed.
 
+The panel Connect page calls one station this radio can hear directly. It always uses the radio, even when that callsign is also in `link.peers`, `telnet.peers`, or a NET/ROM route. `crossbeam connect` is still the command that tries the other paths first.
+
 `crossbeam bulletin send` uses a listed AX/UDP station, or else an `fbb.peers` station. It does not use telnet, the radio, or a NET/ROM circuit. NET/ROM broadcasts stay on AX/UDP.
 
 When the TNC is down, or a write to it fails, Crossbeam closes that TCP connection and dials again. An AX.25 session retries its own frames across that gap.
