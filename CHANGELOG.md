@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.12.2 (2026-12-26)
 
+- After Crossbeam restarts, the radio wizard reads the sound devices, channel, PTT, and KISS listen Graywolf already has. Confirming those steps again does not add a second sound device, and the modem step does not post a second KISS listen.
 - The panel no longer shows Texas Packet Radio Society branding. Before a callsign is saved, the header says Crossbeam. The footer credit is gone, and the footer keeps only the Crossbeam version. The Texas outline logo in the header and the TPRS favicon are removed, so the panel has no logo or favicon now.
 - NET/ROM, the AI assistant, and the MCP write tools are marked frozen until after 1.0 in the docs, the README feature list, and the help beside the AI assistant setting. The MCP write tools stay on by default, and nothing they do changes.
 - The radio wizard no longer adds the Graywolf sound devices, the channel, PTT, or the KISS listen a second time when a step is confirmed again after Back, after choosing another path, or after Detect is chosen again. A sound device step that failed halfway adds only the missing half when it is confirmed again. On the password step, empty boxes keep the password already set in this panel session.

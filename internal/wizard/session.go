@@ -81,6 +81,8 @@ type Session struct {
 	// Done steps that talk to Graywolf. A step confirmed again after
 	// Back, after choosing another path, or in a later Detect is not
 	// sent to Graywolf a second time, so no second copy is added.
+	// Those flags live in this process. After a restart, apply asks
+	// Graywolf what it already has and skips a second copy there too.
 	passwordDone bool
 	audioDone    bool
 	channelDone  bool
@@ -373,6 +375,12 @@ func (s *Session) applyAudio(ctx context.Context, form Form, hooks Hooks) (strin
 	if ptt.Method == "" || (ptt.Device != "" && ptt.Device == s.catPort()) {
 		return "", fmt.Errorf("Graywolf and hamlib would use the same serial device. Nothing was changed.")
 	}
+	if err := s.adoptAudio(ctx, sound, ptt); err != nil {
+		return "", stopGraywolf(err)
+	}
+	if s.audioDone {
+		return "The sound device was already added to Graywolf. " + s.audioMsg + " It was not added again.", nil
+	}
 	if !s.inputAdded {
 		inID, err := s.Client.AddAudio(ctx, graywolf.AudioRequest{
 			Name: "Packet input", Direction: "input", SourceType: "soundcard",
@@ -414,6 +422,13 @@ func (s *Session) applyChannel(ctx context.Context, hooks Hooks) (string, error)
 	if s.channelDone {
 		return "The channel was already added to Graywolf. " + s.channelMsg + " It was not added again.", nil
 	}
+	found, err := s.adoptChannel(ctx)
+	if err != nil {
+		return "", stopGraywolf(err)
+	}
+	if found {
+		return "The channel was already added to Graywolf. " + s.channelMsg + " It was not added again.", nil
+	}
 	enabled := true
 	in := s.InputID
 	id, err := s.Client.AddChannel(ctx, graywolf.ChannelRequest{
@@ -439,13 +454,20 @@ func (s *Session) applyPTT(ctx context.Context, hooks Hooks) (string, error) {
 	if s.pttDone {
 		return "PTT was already saved in Graywolf. " + s.pttMsg + " It was not saved again.", nil
 	}
+	found, err := s.adoptPTT(ctx)
+	if err != nil {
+		return "", stopGraywolf(err)
+	}
+	if found {
+		return "PTT was already saved in Graywolf. " + s.pttMsg + " It was not saved again.", nil
+	}
 	if s.PTT.Method == "" {
 		s.PTT = PlanPTT(s.Sound, s.catPort(), nil)
 	}
 	if s.PTT.Method == "" || (s.PTT.Device != "" && s.PTT.Device == s.catPort()) {
 		return "", fmt.Errorf("Graywolf and hamlib would use the same serial device. Nothing was changed.")
 	}
-	err := s.Client.SetPTT(ctx, graywolf.PTTRequest{
+	err = s.Client.SetPTT(ctx, graywolf.PTTRequest{
 		ChannelID: s.ChannelID, Method: s.PTT.Method, DevicePath: s.PTT.Device, GPIOPin: s.PTT.GPIO,
 	})
 	if err != nil {
@@ -463,13 +485,19 @@ func (s *Session) applyKissGW(ctx context.Context, hooks Hooks) (string, error) 
 	if s.kissDone {
 		return "The KISS listen was already saved in Graywolf. " + s.kissMsg + " It was not saved again.", nil
 	}
-	enabled := true
-	err := s.Client.SetKISS(ctx, graywolf.KISSRequest{
-		Type: "tcp", TCPPort: 8001, LocalOnly: true, Mode: "modem", Channel: s.ChannelID,
-		AllowConnectedMode: true, GateTxToIs: false, Enabled: &enabled,
-	})
+	found, err := s.adoptKISS(ctx)
 	if err != nil {
 		return "", stopGraywolf(err)
+	}
+	if !found {
+		enabled := true
+		err = s.Client.SetKISS(ctx, graywolf.KISSRequest{
+			Type: "tcp", TCPPort: 8001, LocalOnly: true, Mode: "modem", Channel: s.ChannelID,
+			AllowConnectedMode: true, GateTxToIs: false, Enabled: &enabled,
+		})
+		if err != nil {
+			return "", stopGraywolf(err)
+		}
 	}
 	if err := s.Client.SetDigipeater(ctx, false); err != nil {
 		return "", stopGraywolf(err)
@@ -479,7 +507,104 @@ func (s *Session) applyKissGW(ctx context.Context, hooks Hooks) (string, error) 
 	}
 	s.kissDone = true
 	s.kissMsg = "Graywolf listens for KISS on 127.0.0.1:8001 in modem mode with connected mode on. gate_tx_to_is is off. The digipeater is off. The iGate is off."
+	if found {
+		return "The KISS listen was already saved in Graywolf. " + s.kissMsg + " It was not saved again.", nil
+	}
 	return s.kissMsg, nil
+}
+
+// adoptAudio keeps a sound device Graywolf already has for this path.
+// A restart has no in-memory flags, and posting the same device again
+// would add a second copy.
+func (s *Session) adoptAudio(ctx context.Context, sound Sound, ptt PTT) error {
+	list, err := s.Client.ListAudio(ctx)
+	if err != nil {
+		return err
+	}
+	for _, dev := range list {
+		if dev.ID == 0 || dev.DevicePath != sound.Path {
+			continue
+		}
+		switch dev.Direction {
+		case "input":
+			if !s.inputAdded {
+				s.InputID = dev.ID
+				s.inputAdded = true
+				s.audioSound = sound.Path
+			}
+		case "output":
+			if !s.outputAdded {
+				s.OutputID = dev.ID
+				s.outputAdded = true
+				s.audioSound = sound.Path
+			}
+		}
+	}
+	if s.inputAdded && s.outputAdded {
+		s.Sound = sound
+		s.PTT = ptt
+		s.audioSound = sound.Path
+		s.audioDone = true
+		s.audioMsg = "Graywolf will use " + soundLabel(sound) + " for audio input and output. " + ptt.Note
+	}
+	return nil
+}
+
+// adoptChannel keeps the 1200 baud channel already bound to the sound
+// devices from adoptAudio.
+func (s *Session) adoptChannel(ctx context.Context) (bool, error) {
+	list, err := s.Client.ListChannels(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, ch := range list {
+		if ch.ID == 0 || ch.InputDeviceID == nil || *ch.InputDeviceID != s.InputID || ch.OutputDeviceID != s.OutputID {
+			continue
+		}
+		if ch.BitRate != 0 && ch.BitRate != 1200 {
+			continue
+		}
+		s.ChannelID = ch.ID
+		s.channelDone = true
+		s.channelMsg = "Graywolf has an AFSK channel at 1200 baud, mark 1200 Hz, space 2200 Hz. 9600 baud is not used."
+		return true, nil
+	}
+	return false, nil
+}
+
+// adoptPTT keeps the PTT row already saved for this channel.
+func (s *Session) adoptPTT(ctx context.Context) (bool, error) {
+	list, err := s.Client.ListPTT(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, row := range list {
+		if row.ChannelID != s.ChannelID || s.ChannelID == 0 {
+			continue
+		}
+		s.pttDone = true
+		if s.PTT.Method == "" {
+			s.PTT = PlanPTT(s.Sound, s.catPort(), nil)
+		}
+		s.pttMsg = "Graywolf PTT is " + s.PTT.Method + ". " + s.PTT.Note + " The radio was not keyed."
+		return true, nil
+	}
+	return false, nil
+}
+
+// adoptKISS reports whether Graywolf already listens for TCP KISS on
+// port 8001. Posting that listener again makes Graywolf return 500.
+func (s *Session) adoptKISS(ctx context.Context) (bool, error) {
+	list, err := s.Client.ListKISS(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, row := range list {
+		if row.Type == "tcp" && row.TCPPort == 8001 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s *Session) applyModem(ctx context.Context, hooks Hooks, addr string) (string, error) {
