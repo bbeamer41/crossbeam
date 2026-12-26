@@ -62,6 +62,22 @@ type AudioRequest struct {
 	GainDB     float32 `json:"gain_db"`
 }
 
+// AudioDevice is one row from GET /api/audio-devices.
+type AudioDevice struct {
+	ID         uint32 `json:"id"`
+	Direction  string `json:"direction"`
+	DevicePath string `json:"device_path"`
+}
+
+// ListAudio returns the sound devices Graywolf already has.
+func (c *Client) ListAudio(ctx context.Context) ([]AudioDevice, error) {
+	var out []AudioDevice
+	if err := c.call(ctx, http.MethodGet, "/api/audio-devices", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AddAudio posts one input or output device and returns its id.
 func (c *Client) AddAudio(ctx context.Context, req AudioRequest) (uint32, error) {
 	return c.postID(ctx, "/api/audio-devices", req)
@@ -82,6 +98,23 @@ type ChannelRequest struct {
 	Enabled        *bool   `json:"enabled,omitempty"`
 }
 
+// Channel is one row from GET /api/channels.
+type Channel struct {
+	ID             uint32  `json:"id"`
+	InputDeviceID  *uint32 `json:"input_device_id"`
+	OutputDeviceID uint32  `json:"output_device_id"`
+	BitRate        uint32  `json:"bit_rate"`
+}
+
+// ListChannels returns the modem channels Graywolf already has.
+func (c *Client) ListChannels(ctx context.Context) ([]Channel, error) {
+	var out []Channel
+	if err := c.call(ctx, http.MethodGet, "/api/channels", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AddChannel posts the modem channel and returns its id.
 func (c *Client) AddChannel(ctx context.Context, req ChannelRequest) (uint32, error) {
 	return c.postID(ctx, "/api/channels", req)
@@ -93,6 +126,21 @@ type PTTRequest struct {
 	Method     string `json:"method"`
 	DevicePath string `json:"device_path,omitempty"`
 	GPIOPin    uint32 `json:"gpio_pin,omitempty"`
+}
+
+// PTTConfig is one row from GET /api/ptt.
+type PTTConfig struct {
+	ChannelID uint32 `json:"channel_id"`
+	Method    string `json:"method"`
+}
+
+// ListPTT returns the PTT rows Graywolf already has.
+func (c *Client) ListPTT(ctx context.Context) ([]PTTConfig, error) {
+	var out []PTTConfig
+	if err := c.call(ctx, http.MethodGet, "/api/ptt", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // SetPTT posts the PTT row once. Graywolf drops outgoing frames when this row is missing.
@@ -110,6 +158,24 @@ type KISSRequest struct {
 	AllowConnectedMode bool   `json:"allow_connected_mode"`
 	GateTxToIs         bool   `json:"gate_tx_to_is"`
 	Enabled            *bool  `json:"enabled,omitempty"`
+}
+
+// KISSConfig is one row from GET /api/kiss.
+type KISSConfig struct {
+	ID      uint32 `json:"id"`
+	Type    string `json:"type"`
+	TCPPort int    `json:"tcp_port"`
+	Channel uint32 `json:"channel"`
+	Mode    string `json:"mode"`
+}
+
+// ListKISS returns the KISS listeners Graywolf already has.
+func (c *Client) ListKISS(ctx context.Context) ([]KISSConfig, error) {
+	var out []KISSConfig
+	if err := c.call(ctx, http.MethodGet, "/api/kiss", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // SetKISS posts the KISS listener.
