@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.2 (2026-12-26)
 
 - After Crossbeam restarts, the radio wizard reads the sound devices, channel, PTT, and KISS listen Graywolf already has. Confirming those steps again does not add a second sound device, and the modem step does not post a second KISS listen.
 - The panel no longer shows Texas Packet Radio Society branding. Before a callsign is saved, the header says Crossbeam. The footer credit is gone, and the footer keeps only the Crossbeam version. The Texas outline logo in the header and the TPRS favicon are removed, so the panel has no logo or favicon now.
