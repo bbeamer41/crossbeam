@@ -58,6 +58,9 @@ func TestSupervisorTunesAndStops(t *testing.T) {
 	if strings.Contains(text, " -o ") || strings.Contains(text, " -R ") || strings.Contains(text, "-T 0.0.0.0") {
 		t.Fatalf("argv %s", text)
 	}
+	if !catPTTStaysOff(text) {
+		t.Fatalf("CAT PTT %s", text)
+	}
 	if !strings.Contains(text, "F 145030000") || !strings.Contains(text, "M FM 0") {
 		t.Fatalf("commands %s", text)
 	}
@@ -149,6 +152,25 @@ func TestFakeRefusesAPublicListen(t *testing.T) {
 	}
 }
 
+// catPTTStaysOff is true when rigctld was started with RTS and DTR off
+// and PTT none, and no later command keys the radio.
+func catPTTStaysOff(log string) bool {
+	var argv string
+	for _, line := range strings.Split(log, "\n") {
+		if strings.HasPrefix(line, "argv ") {
+			argv = line
+			continue
+		}
+		if line == "" {
+			continue
+		}
+		if strings.Contains(strings.ToLower(line), "ptt") || strings.HasPrefix(line, "T ") {
+			return false
+		}
+	}
+	return strings.Contains(argv, "rts_state=OFF") && strings.Contains(argv, "dtr_state=OFF") && strings.Contains(argv, "ptt_type=None")
+}
+
 func readLog(t *testing.T, path string) string {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -165,6 +187,7 @@ func fakeRigctld(args []string) int {
 	device := fs.String("r", "", "")
 	listen := fs.String("T", "", "")
 	port := fs.String("t", "", "")
+	_ = fs.String("C", "", "")
 	if err := fs.Parse(args); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2

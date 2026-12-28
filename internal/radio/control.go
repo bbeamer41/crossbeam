@@ -143,7 +143,10 @@ func (s *Supervisor) startLocked(ctx context.Context, want target) error {
 	if err != nil {
 		return fmt.Errorf("rigctld is not installed")
 	}
-	cmd := exec.Command(path, "-m", want.model, "-r", want.device, "-T", "127.0.0.1", "-t", fmt.Sprint(port))
+	// CAT PTT stays off. Graywolf still keys the transmitter. The same
+	// conf is what a one-shot dial read uses, so opening this port does
+	// not become a key-up.
+	cmd := exec.Command(path, "-m", want.model, "-r", want.device, "-C", "rts_state=OFF,dtr_state=OFF,ptt_type=None", "-T", "127.0.0.1", "-t", fmt.Sprint(port))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	tail := &tailWriter{}
 	cmd.Stderr = tail

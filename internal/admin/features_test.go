@@ -168,6 +168,15 @@ func TestHeardViaAndSession(t *testing.T) {
 	})
 	running.SetSessions(func() []link.Presence { return node.Sessions() })
 
+	empty := getPage(t, client, base+"/heard")
+	if !strings.Contains(empty, "No stations heard.") || strings.Contains(empty, "N0CALL") || dials.Load() != 0 {
+		t.Fatalf("empty heard dialed %d %s", dials.Load(), empty)
+	}
+	emptyPrompt := postPrompt(t, client, base, getPage(t, client, base+"/prompt"), "HEARD")
+	if !strings.Contains(transcriptFrom(t, emptyPrompt), "No stations heard.") || dials.Load() != 0 {
+		t.Fatalf("empty heard command %s", transcriptFrom(t, emptyPrompt))
+	}
+
 	ui := ax25.Frame{
 		Dest: mustParse(t, "CQ"), Src: mustParse(t, "N0CALL"), Command: true,
 		Control: ax25.UI, PID: ax25.PIDText, Info: []byte("beacon"),

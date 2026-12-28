@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.1 (2026-12-28)
+
+Heard and the radio dial each had one bug. The MeshCore direct `LIST` and `READ` path, and identities and relayed posts, already matched their docs.
+
+- A callsign decoded while `crossbeam serve` is running is listed on the Heard page and by `HEARD`. The server was starting the radio path without the article store, so that list stayed empty. The station's own callsign is still left off the list. `TestServeRecordsAHeardCallsign` keeps the running server on that rule.
+- The radio dial starts hamlib with CAT PTT off. Graywolf still keys the transmitter. An empty model still leaves the radio alone, and a frequency the radio rejects is still reported without stopping the node.
+
 ## 0.13.0 (2026-12-28)
 
 Checked ten features that 0.12.3 already ships: the article store, sysop access, the bulletin board, the station prompt, the AX/UDP link, telnet, FBB bulletins, NomadNet pages, the radio path, and personal mail.
