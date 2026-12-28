@@ -86,7 +86,11 @@ crossbeam relay approve N|reject N|kill N [--state DIR]
 
 A MeshCore address is the 12-hex prefix; a full 64-hex key is cut to it. A Reticulum address is the 32-hex LXMF address. `pin` skips the RF check. `block` also removes that user's posts that were not forwarded yet. `kill` removes a post's article from this station; a copy a peer already took stays there.
 
-The settings page has the same actions under Identities and Relayed posts, with the last 30 decisions.
+The settings page has the same actions under Identities and Relayed posts, with the last 30 decisions. An empty page says `No one is pinned.` and `No relayed posts.`
+
+Pin asks for an identity and a callsign. A MeshCore identity looks like `meshcore:` and the 12-hex prefix. A Reticulum identity looks like `reticulum:` and the 32-hex LXMF address. Unpin and Block sit on each pinned row. Unblock sits on each blocked row. A second pin of a callsign already pinned on that network is refused with `that callsign or identity is already pinned on this network`.
+
+A post waiting for review shows Approve and Reject. After you approve it, the state is queued and Kill replaces Approve. The bulletin list then shows this station's callsign as the author. The body starts with the attribution line, which still names the sender. Kill removes that article from this station. A copy a peer already took stays there. The day-to-day place for these buttons is [panel.md](panel.md).
 
 The audit log keeps the last 5000 decisions: the callsign, the identity, the decision, and a short detail. It keeps no FCC names or addresses.
 

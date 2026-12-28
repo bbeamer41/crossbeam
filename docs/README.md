@@ -10,6 +10,7 @@ Examples use `N0CALL` as a placeholder. Type the callsign on your license.
 | --- | --- | --- |
 | 1. Install | [install.md](install.md) | The panel is open and you are signed in |
 | 2. The board | [start.md](start.md) | Your callsign is saved, one bulletin is on the board, and Prompt answered LIST |
+| The panel after that | [panel.md](panel.md) | You can find Bulletins, Mail, Heard, and Connect, and you know Connect is what keys the radio |
 | 3. The radio | [radio.md](radio.md) | The wizard shows the detected device and KISS is connected |
 
 The package installs Graywolf with Crossbeam. After one bulletin, the panel wizard starts Graywolf, gives it a channel, and points Crossbeam at it, one confirmed step at a time. The same setup by hand is [graywolf.md](graywolf.md).
@@ -34,7 +35,9 @@ A station that connects types `?`, then `LIST`, then `READ 1`, then `BYE`. `?` a
 
 | When you want it | Page |
 | --- | --- |
+| The pages you use after the first bulletin | [panel.md](panel.md) |
 | Every setting, with the explanation from the panel | [settings.md](settings.md) |
+| A MeshCore or Reticulum user pinned to a callsign | [identity.md](identity.md) |
 | How a bulletin is stored, as text | [article.md](article.md) |
 | Timing, the FCC check, and what the radio ignores | [radio.md](radio.md) |
 | A direct connection to one other Crossbeam or LinBPQ node | [link.md](link.md) |

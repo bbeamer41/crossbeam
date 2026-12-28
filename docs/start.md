@@ -56,7 +56,7 @@ The rest of the page can stay as it is. Telnet is `0.0.0.0:8010`, forwarding is 
 
 Open Compose. Type a title and a message. Leave the other boxes empty. Save.
 
-Open Bulletins. The note is there. That is a working board. It is on this computer, and it stays there if the network or the radio is off.
+Open Bulletins. The note is there. That is a working board. It is on this computer, and it stays there if the network or the radio is off. The rest of the panel — Mail, Prompt, Heard, Connect, and the difference between the radio wizard and the radio dial — is [panel.md](panel.md).
 
 ## What a caller types
 
@@ -112,6 +112,8 @@ Telnet and forwarding are already filled in. They open when the callsign is save
 | A route through a neighbor station | the NET/ROM settings | `docs/netrom.md` |
 | The same bulletin as a NomadNet page | `nomad.pages` | `docs/pages.md` |
 | A MeshCore radio that answers LIST and READ | `mesh.device` | `docs/meshcore.md` |
+| The pages after the first bulletin | the panel menu | `docs/panel.md` |
+| A pinned MeshCore or Reticulum user | Identities on Settings | `docs/identity.md` |
 | An AI assistant on the station prompt | `ai.enabled` | `docs/ai.md` |
 
 The settings page lists every one of these. Saving a callsign opens the telnet and forwarding ports that are already filled in, after a restart. It leaves the link, NET/ROM, NomadNet, MeshCore, and the assistant off. The modem address is already filled in, and the radio stays quiet until Graywolf answers.
