@@ -27,7 +27,11 @@ const (
 // radioCaller dials one station on the radio and returns the live
 // session. The panel calls it from a goroutine so the HTTP request
 // returns before the AX.25 handshake finishes.
-type radioCaller func(context.Context, string) (io.ReadWriteCloser, error)
+type radioCaller func(context.Context, string, string) (io.ReadWriteCloser, error)
+
+// sessionSource lists who is connected. The link node is installed
+// after the panel starts, so the page reads this each time.
+type sessionSource func() []link.Presence
 
 // SetRadioCall installs the dial the Connect page uses. Nil leaves the
 // page unable to call. serve sets this to the running node's radio dial.
@@ -37,6 +41,17 @@ func (r *Running) SetRadioCall(fn radioCaller) {
 	}
 	r.app.callMu.Lock()
 	r.app.callRadio = fn
+	r.app.callMu.Unlock()
+}
+
+// SetSessions installs the list the Bulletins and Connect pages show.
+// Nil leaves the line off. Opening another page does not change it.
+func (r *Running) SetSessions(fn sessionSource) {
+	if r == nil || r.app == nil {
+		return
+	}
+	r.app.callMu.Lock()
+	r.app.sessions = fn
 	r.app.callMu.Unlock()
 }
 
@@ -97,8 +112,43 @@ func (a *app) connectView(r *http.Request, current map[string]string, csrf, msg 
 		ConnectLive:    snap.live(),
 		ConnectFreq:    freq,
 		ConnectFreqSet: freq != "",
+		ConnectFill:    connectFill(r, snap.live()),
 		Recent:         a.recentCalls(),
 	}
+}
+
+// connectFill is a callsign chosen on the Heard page. A live session
+// keeps the call that is already up. An invalid callsign is ignored.
+func connectFill(r *http.Request, live bool) string {
+	if r == nil || live {
+		return ""
+	}
+	raw := strings.TrimSpace(r.URL.Query().Get("call"))
+	if raw == "" {
+		return ""
+	}
+	addr, err := ax25.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return addr.String()
+}
+
+func (a *app) sessionLines() []string {
+	a.callMu.Lock()
+	fn := a.sessions
+	a.callMu.Unlock()
+	if fn == nil {
+		return nil
+	}
+	var lines []string
+	for _, item := range fn() {
+		if item.Call == "" || item.Kind == "" {
+			continue
+		}
+		lines = append(lines, item.Call+" "+item.Kind+" since "+item.Since.UTC().Format(time.RFC3339))
+	}
+	return lines
 }
 
 func (c liveCall) live() bool {
@@ -152,6 +202,15 @@ func (a *app) startRadio(w http.ResponseWriter, r *http.Request, local bool) {
 		a.connectPage(w, r, local, err.Error())
 		return
 	}
+	via := ""
+	if text := strings.TrimSpace(lastValue(r, "via")); text != "" {
+		hop, err := ax25.Parse(text)
+		if err != nil {
+			a.connectPage(w, r, local, err.Error())
+			return
+		}
+		via = hop.String()
+	}
 	a.callMu.Lock()
 	busy := a.call != nil && (a.call.phase == "calling" || a.call.phase == "up")
 	fn := a.callRadio
@@ -195,11 +254,11 @@ func (a *app) startRadio(w http.ResponseWriter, r *http.Request, local bool) {
 	gen := a.callGen
 	a.call = &liveCall{gen: gen, call: call, phase: "calling", cancel: cancel, done: done}
 	a.callMu.Unlock()
-	go a.placeCall(gen, ctx, cancel, fn, call, done)
+	go a.placeCall(gen, ctx, cancel, fn, call, via, done)
 	a.connectPage(w, r, local, "")
 }
 
-func (a *app) placeCall(gen int, ctx context.Context, cancel context.CancelFunc, fn radioCaller, call string, done chan struct{}) {
+func (a *app) placeCall(gen int, ctx context.Context, cancel context.CancelFunc, fn radioCaller, call, via string, done chan struct{}) {
 	defer func() {
 		a.callMu.Lock()
 		if a.call != nil && a.call.gen == gen {
@@ -208,7 +267,7 @@ func (a *app) placeCall(gen int, ctx context.Context, cancel context.CancelFunc,
 		a.callMu.Unlock()
 		close(done)
 	}()
-	stream, err := fn(ctx, call)
+	stream, err := fn(ctx, call, via)
 	cancel()
 	if err != nil {
 		a.failCall(gen, err)

@@ -32,12 +32,12 @@ crossbeam connect W1AW-1 --state /var/lib/crossbeam
 
 A callsign in `link.peers` is dialed directly. A callsign in `telnet.peers` is dialed over telnet when it is not in `link.peers`. See `docs/peers.md`. Any other callsign is dialed as a NET/ROM circuit when a route exists. See `docs/netrom.md`. When none of those paths is available, and `kiss.tnc` is set, the callsign is dialed on the radio. See `docs/radio.md`. A failed dial is not tried on the next path.
 
-With the systemd layout the terminal socket is `/run/crossbeam/terminal.sock`. The command prints nothing until the session is up, then it shows the remote bytes. At a keyboard it edits a line locally and sends it when you press Enter. `?` lists the remote commands. `LIST` lists the bulletins. `READ` and a number reads one. `BYE` disconnects. Ctrl-C closes the local terminal.
+With the systemd layout the terminal socket is `/run/crossbeam/terminal.sock`. The command prints nothing until the session is up, then it shows the remote bytes. At a keyboard it edits a line locally and sends it when you press Enter. `?` lists the remote commands, including `SP`, `LM`, `RM`, `KM`, and `HEARD`. `LIST` lists the bulletins. `READ` and a number reads one. `BYE` disconnects. Ctrl-C closes the local terminal.
 
 The prompt from a Crossbeam node looks like this:
 
 ```text
-[CROSSBEAM-0.12.2-FHM$]
+[CROSSBEAM-0.12.3-FHM$]
 Crossbeam N0CALL
 N0CALL>
 ```

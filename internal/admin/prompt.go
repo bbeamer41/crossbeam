@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"strings"
@@ -60,8 +61,23 @@ func promptName(current map[string]string) string {
 	return name
 }
 
-func promptBanner(name string) string {
-	return "Crossbeam " + name + "\n" + name + ">"
+func promptBanner(name string, unread int) string {
+	text := "Crossbeam " + name + "\n"
+	if unread > 0 {
+		text += fmt.Sprintf("You have %d messages.\n", unread)
+	}
+	return text + name + ">"
+}
+
+func (a *app) promptUnread(r *http.Request, name string) int {
+	if a == nil || a.st == nil || name == "" || name == "BBS" {
+		return 0
+	}
+	n, err := a.st.UnreadMail(r.Context(), name)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 func (a *app) promptPage(w http.ResponseWriter, r *http.Request, local bool, transcript string, bye bool, msg string) {
@@ -76,7 +92,7 @@ func (a *app) promptPage(w http.ResponseWriter, r *http.Request, local bool, tra
 	}
 	name := promptName(current)
 	if strings.TrimSpace(transcript) == "" {
-		transcript = promptBanner(name)
+		transcript = promptBanner(name, a.promptUnread(r, name))
 	}
 	status := http.StatusOK
 	if msg != "" {
@@ -107,7 +123,7 @@ func (a *app) promptPost(w http.ResponseWriter, r *http.Request, local bool) {
 	name := promptName(current)
 	transcript := cleanTranscript(lastValue(r, "transcript"))
 	if transcript == "" {
-		transcript = promptBanner(name)
+		transcript = promptBanner(name, a.promptUnread(r, name))
 	}
 	line := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(lastValue(r, "line"), "\r", ""), "\n", ""))
 	if line == "" {
@@ -118,8 +134,12 @@ func (a *app) promptPost(w http.ResponseWriter, r *http.Request, local bool) {
 		a.promptPage(w, r, local, transcript, false, "The line is too long.")
 		return
 	}
+	caller := ""
+	if name != "BBS" {
+		caller = name
+	}
 	var buf strings.Builder
-	bye, err := bbs.Command(r.Context(), a.st, name, line, &buf)
+	bye, err := bbs.CommandWith(r.Context(), a.st, name, line, &buf, bbs.Options{Caller: caller})
 	if err != nil {
 		a.promptPage(w, r, local, transcript, false, "The prompt could not answer.")
 		return

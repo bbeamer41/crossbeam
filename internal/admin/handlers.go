@@ -62,6 +62,7 @@ type app struct {
 	callRadio radioCaller
 	callGen   int
 	call      *liveCall
+	sessions  sessionSource
 }
 
 // detectGap is the shortest time between two Detect runs.
@@ -99,6 +100,19 @@ type articleView struct {
 	When    string
 	ID      string
 	Excerpt string
+}
+
+type mailView struct {
+	ID   int64
+	From string
+	To   string
+	Body string
+	When string
+}
+
+type heardView struct {
+	Call string
+	When string
 }
 
 type page struct {
@@ -154,7 +168,16 @@ type page struct {
 	ConnectCall    string
 	ConnectFreq    string
 	ConnectFreqSet bool
+	ConnectFill    string
 	Recent         []string
+	// Mail is every personal message. Heard is stations heard on the radio.
+	Mail  []mailView
+	Heard []heardView
+	// Older is bulletins older than OlderDays. Zero days shows none.
+	Older     []articleView
+	OlderDays int
+	// Sessions is one line per live connection.
+	Sessions []string
 	// Rules is the password criteria on the first-launch page.
 	Rules []string
 	// Callsign is shown in the header after it is saved. Before that the header says Crossbeam.
@@ -248,6 +271,10 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request, local bool) {
 		a.promptPage(w, r, local, "", false, "")
 	case r.URL.Path == "/prompt" && r.Method == http.MethodPost:
 		a.promptPost(w, r, local)
+	case r.URL.Path == "/mail" && r.Method == http.MethodGet:
+		a.mailPage(w, r, local)
+	case r.URL.Path == "/heard" && r.Method == http.MethodGet:
+		a.heardPage(w, r, local)
 	case r.URL.Path == "/connect" && r.Method == http.MethodGet:
 		a.connectPage(w, r, local, "")
 	case r.URL.Path == "/connect" && r.Method == http.MethodPost:
@@ -260,6 +287,8 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request, local bool) {
 		a.radioPost(w, r, local)
 	case r.URL.Path == "/bulletins" && r.Method == http.MethodGet:
 		a.articlesPage(w, r, local)
+	case r.URL.Path == "/bulletins" && r.Method == http.MethodPost:
+		a.agePost(w, r, local)
 	case r.URL.Path == "/articles" && r.Method == http.MethodGet:
 		a.redirectSignedIn(w, r, local, "/bulletins")
 	case r.URL.Path == "/api/session" && r.Method == http.MethodGet:
@@ -1019,6 +1048,21 @@ func (a *app) articlesPage(w http.ResponseWriter, r *http.Request, local bool) {
 			ID: item.Article.ID, Excerpt: cardExcerpt(item.Excerpt),
 		})
 	}
+	if days := olderDays(r); days >= 1 {
+		rows, err := a.st.ListArticles(r.Context())
+		if err != nil {
+			http.Error(w, cleanErr(err), http.StatusInternalServerError)
+			return
+		}
+		view.OlderDays = days
+		for _, row := range store.OlderThan(rows, time.Now(), days) {
+			view.Older = append(view.Older, articleView{
+				RowID: row.RowID, Title: row.Article.Title, Author: row.Article.Author,
+				Created: row.Article.Created.Format(time.RFC3339), When: boardTime(row.Article.Created),
+				ID: row.Article.ID,
+			})
+		}
+	}
 	a.render(w, http.StatusOK, view)
 }
 
@@ -1273,6 +1317,7 @@ func (a *app) articleIn(r *http.Request, rowID int64) (store.ArticleIn, error) {
 
 func (a *app) render(w http.ResponseWriter, status int, view page) {
 	view.Callsign = a.savedCallsign()
+	view.Sessions = a.sessionLines()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = a.tmpl.ExecuteTemplate(w, "page", view)

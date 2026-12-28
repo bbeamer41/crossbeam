@@ -731,7 +731,7 @@ func TestDialRadioUsesKissForAListedStation(t *testing.T) {
 	}()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	stream, err := node.DialRadio(ctx, "W1AW-1")
+	stream, err := node.DialRadio(ctx, "W1AW-1", "")
 	cancel()
 	if err != nil {
 		t.Fatal(err)

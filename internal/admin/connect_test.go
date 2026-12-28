@@ -33,7 +33,7 @@ func TestConnectPageDoesNotDial(t *testing.T) {
 	base := running.URL
 	loginPanel(t, client, base)
 	var dials atomic.Int32
-	running.SetRadioCall(func(context.Context, string) (io.ReadWriteCloser, error) {
+	running.SetRadioCall(func(context.Context, string, string) (io.ReadWriteCloser, error) {
 		dials.Add(1)
 		return nil, errors.New("open /var/lib/crossbeam/crossbeam.db: sqlite busy")
 	})
@@ -191,9 +191,9 @@ func TestConnectOnTheRadio(t *testing.T) {
 	}
 	defer node.Close()
 	var dials atomic.Int32
-	running.SetRadioCall(func(ctx context.Context, call string) (io.ReadWriteCloser, error) {
+	running.SetRadioCall(func(ctx context.Context, call, via string) (io.ReadWriteCloser, error) {
 		dials.Add(1)
-		return node.DialRadio(ctx, call)
+		return node.DialRadio(ctx, call, via)
 	})
 
 	page := getPage(t, client, base+"/connect")
@@ -555,9 +555,12 @@ type kissBox struct {
 	mu      sync.Mutex
 	writeMu sync.Mutex
 	session net.Conn
+	tnc     net.Conn
 	vs      int
 	vr      int
 	sabm    []string
+	paths   []string
+	via     []ax25.Address
 	discs   int
 	infos   []string
 	trace   []string
@@ -579,6 +582,9 @@ func newKissBox(t *testing.T, ln net.Listener, local, remote ax25.Address) *kiss
 }
 
 func (k *kissBox) serve(conn net.Conn) {
+	k.mu.Lock()
+	k.tnc = conn
+	k.mu.Unlock()
 	defer conn.Close()
 	dec := &kiss.Decoder{}
 	buf := make([]byte, 2048)
@@ -609,9 +615,11 @@ func (k *kissBox) onFrame(conn net.Conn, frame ax25.Frame, answered *bool) {
 	case ax25.IsSABM(frame.Control) && frame.Dest.Equal(k.remote) && frame.Src.Equal(k.local):
 		k.mu.Lock()
 		k.sabm = append(k.sabm, frame.Dest.String())
+		k.paths = append(k.paths, digiText(frame))
+		k.via = repeatedDigis(frame.Digis)
 		k.mu.Unlock()
 		if k.refuse.Load() {
-			k.writeFrame(conn, ax25.Frame{Dest: k.local, Src: k.remote, Command: false, Control: ax25.DM | 0x10})
+			k.answer(conn, ax25.Frame{Dest: k.local, Src: k.remote, Command: false, Control: ax25.DM | 0x10})
 			return
 		}
 		if !k.allow.Load() || *answered {
@@ -624,8 +632,8 @@ func (k *kissBox) onFrame(conn net.Conn, frame ax25.Frame, answered *bool) {
 		k.vs = (k.vs + 1) & 7
 		nr := k.vr
 		k.mu.Unlock()
-		k.writeFrame(conn, ax25.Frame{Dest: k.local, Src: k.remote, Command: false, Control: ax25.UA | 0x10})
-		k.writeFrame(conn, ax25.Frame{
+		k.answer(conn, ax25.Frame{Dest: k.local, Src: k.remote, Command: false, Control: ax25.UA | 0x10})
+		k.answer(conn, ax25.Frame{
 			Dest: k.local, Src: k.remote, Command: true,
 			Control: ax25.IControl(ns, nr, false), PID: ax25.PIDText, Info: []byte("W1AW-1 BBS\r"),
 		})
@@ -635,7 +643,7 @@ func (k *kissBox) onFrame(conn net.Conn, frame ax25.Frame, answered *bool) {
 		k.vr = (ax25.NS(frame.Control) + 1) & 7
 		nr := k.vr
 		k.mu.Unlock()
-		k.writeFrame(conn, ax25.Frame{
+		k.answer(conn, ax25.Frame{
 			Dest: k.local, Src: k.remote, Command: false,
 			Control: ax25.SControl(ax25.RR, nr, ax25.PF(frame.Control)),
 		})
@@ -643,7 +651,7 @@ func (k *kissBox) onFrame(conn net.Conn, frame ax25.Frame, answered *bool) {
 		k.mu.Lock()
 		nr := k.vr
 		k.mu.Unlock()
-		k.writeFrame(conn, ax25.Frame{
+		k.answer(conn, ax25.Frame{
 			Dest: k.local, Src: k.remote, Command: false,
 			Control: ax25.SControl(ax25.RR, nr, true),
 		})
@@ -653,13 +661,64 @@ func (k *kissBox) onFrame(conn net.Conn, frame ax25.Frame, answered *bool) {
 		k.vs, k.vr = 0, 0
 		k.mu.Unlock()
 		*answered = false
-		k.writeFrame(conn, ax25.Frame{Dest: k.local, Src: k.remote, Command: false, Control: ax25.UA | 0x10})
+		k.answer(conn, ax25.Frame{Dest: k.local, Src: k.remote, Command: false, Control: ax25.UA | 0x10})
 	case ax25.IsUA(frame.Control):
 		*answered = false
 		k.mu.Lock()
 		k.vs, k.vr = 0, 0
 		k.mu.Unlock()
 	}
+}
+
+func (k *kissBox) answer(conn net.Conn, frame ax25.Frame) {
+	k.mu.Lock()
+	if len(frame.Digis) == 0 {
+		frame.Digis = append([]ax25.Address(nil), k.via...)
+	}
+	k.mu.Unlock()
+	k.writeFrame(conn, frame)
+}
+
+func repeatedDigis(digis []ax25.Address) []ax25.Address {
+	if len(digis) == 0 {
+		return nil
+	}
+	out := make([]ax25.Address, len(digis))
+	for i, digi := range digis {
+		digi.Repeated = true
+		out[i] = digi
+	}
+	return out
+}
+
+func digiText(frame ax25.Frame) string {
+	if len(frame.Digis) == 0 {
+		return "-"
+	}
+	parts := make([]string, 0, len(frame.Digis))
+	for _, digi := range frame.Digis {
+		parts = append(parts, digi.String())
+	}
+	return strings.Join(parts, ",")
+}
+
+func (k *kissBox) inject(frame ax25.Frame) {
+	k.mu.Lock()
+	conn := k.tnc
+	k.mu.Unlock()
+	k.writeFrame(conn, frame)
+}
+
+func (k *kissBox) ready() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.tnc != nil
+}
+
+func (k *kissBox) sabmPaths() []string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return append([]string(nil), k.paths...)
 }
 
 func (k *kissBox) writeFrame(conn net.Conn, frame ax25.Frame) {
@@ -678,11 +737,11 @@ func (k *kissBox) bye(text string) {
 	nr := k.vr
 	k.vs = (k.vs + 1) & 7
 	k.mu.Unlock()
-	k.writeFrame(conn, ax25.Frame{
+	k.answer(conn, ax25.Frame{
 		Dest: k.local, Src: k.remote, Command: true,
 		Control: ax25.IControl(ns, nr, false), PID: ax25.PIDText, Info: []byte(text),
 	})
-	k.writeFrame(conn, ax25.Frame{Dest: k.local, Src: k.remote, Command: true, Control: ax25.DISC | 0x10})
+	k.answer(conn, ax25.Frame{Dest: k.local, Src: k.remote, Command: true, Control: ax25.DISC | 0x10})
 }
 
 func (k *kissBox) sabmCount() int {

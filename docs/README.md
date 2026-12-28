@@ -14,7 +14,7 @@ Examples use `N0CALL` as a placeholder. Type the callsign on your license.
 
 The package installs Graywolf with Crossbeam. After one bulletin, the panel wizard starts Graywolf, gives it a channel, and points Crossbeam at it, one confirmed step at a time. The same setup by hand is [graywolf.md](graywolf.md).
 
-A station that connects types `?`, then `LIST`, then `READ 1`, then `BYE`.
+A station that connects types `?`, then `LIST`, then `READ 1`, then `BYE`. `?` also lists `SP`, `LM`, `RM`, `KM`, and `HEARD`.
 
 ## Words
 

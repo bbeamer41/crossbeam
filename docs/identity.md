@@ -100,6 +100,8 @@ The audit log keeps the last 5000 decisions: the callsign, the identity, the dec
 
 The file is left in place. The state database moves to schema version 2. An older Crossbeam cannot open it afterwards.
 
+Version 0.12.3 moves that database to schema version 3 for personal mail and the heard list. An older Crossbeam cannot open it afterwards.
+
 ## Limits
 
 - The FCC tag and the RF check are the only checks that the user holds the callsign. Without the RF check, the first `CALL` wins. Use `unpin` and `block` when someone claims a call that is not theirs.

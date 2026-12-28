@@ -96,7 +96,15 @@ func serve(ctx context.Context, st *store.Store, local ax25.Address, rw io.ReadW
 	label, allowed := sessionCaller(rw)
 	noteSession("session", label)
 	rd := newReader(rw)
-	if err := writeAll(rw, sid+"\rCrossbeam "+name+"\r"+name+">\r"); err != nil {
+	caller := ""
+	unread := 0
+	if remote.Call != "" {
+		caller = remote.String()
+		if n, err := st.UnreadMail(ctx, caller); err == nil {
+			unread = n
+		}
+	}
+	if err := writeAll(rw, sid+"\r"+bbs.Greeting(name, unread)+name+">\r"); err != nil {
 		return peerGone(err)
 	}
 	for {
@@ -141,7 +149,7 @@ func serve(ctx context.Context, st *store.Store, local ax25.Address, rw io.ReadW
 			noteSession("forward", label)
 			return serveForward(ctx, st, local, rw, rd, line, label)
 		}
-		p := &prompt{st: st, w: rw, rd: rd, name: name, assistant: assistant, who: aiCaller(rw, remote)}
+		p := &prompt{st: st, w: rw, rd: rd, name: name, assistant: assistant, who: aiCaller(rw, remote), caller: caller}
 		if challenge != nil && remote.Call != "" && heardOnRadio(rw) {
 			p.challenge = challenge
 			p.call = remote.Call
@@ -346,6 +354,7 @@ type prompt struct {
 	// challenge answers PIN. It is set only for a session on the radio.
 	challenge Challenge
 	call      string
+	caller    string
 }
 
 func (p *prompt) run(ctx context.Context, first string) error {
@@ -368,7 +377,7 @@ func (p *prompt) run(ctx context.Context, first string) error {
 				return peerGone(err)
 			}
 		} else {
-			opt := bbs.Options{AI: p.assistant != nil && p.assistant.On(ctx)}
+			opt := bbs.Options{AI: p.assistant != nil && p.assistant.On(ctx), Caller: p.caller}
 			bye, err := bbs.CommandWith(ctx, p.st, p.name, line, p.w, opt)
 			if err != nil || bye {
 				return peerGone(err)

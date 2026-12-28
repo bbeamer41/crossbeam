@@ -66,14 +66,31 @@ When another station connects, it sees your callsign and a prompt that ends with
 ?
 LIST
 READ 1
+SP N0CALL See you at the net
+LM
+RM 1
+KM 1
+HEARD
 BYE
 ```
 
-`?` lists the commands. `LIST` lists the bulletins. `READ` and a number opens one. `BYE` disconnects.
+`?` lists the commands. `LIST` lists the bulletins. `READ` and a number opens one. `SP`, a callsign, and the rest of the line send a personal message to that callsign. `LM` lists mail to or from the caller. `RM` and a number reads one. `KM` and a number deletes one the caller sent or received. `HEARD` lists callsigns this station has heard. `BYE` disconnects.
+
+A caller with unread mail also sees `You have N messages.` Two unread messages produce `You have 2 messages.`
+
+Personal mail is not a bulletin. `LIST` does not show it, another station's `LM` does not show mail that is not to or from that station, and bulletin send does not offer it. It is not copied to NomadNet or MeshCore. Packet is not private. Anyone monitoring the frequency can read it as it is sent. The Mail page shows every personal message to the signed-in sysop.
+
+`HEARD` and the Heard page show the same list: the callsign and the time, at most the latest 40, and nothing older than a day. A callsign is recorded only from a frame the radio path decoded. Choosing one on the Heard page fills the Connect box and does not key the radio.
 
 Open Prompt in the panel and type those same words. The page stays on this computer, so you do not need a second radio. BYE on that page does not stop the service.
 
 The panel is still where you write and edit. Connecting another station is the next step, and it can wait.
+
+On Bulletins, Older than asks for a number of days and lists bulletins whose stored time is older than that. Nothing is deleted until you check rows and press Delete. Personal mail is not on that list. There is no timer.
+
+Bulletins and Connect each show one line while a session is up: the callsign, how it is connected (`radio`, `telnet`, or `AX/UDP`), and since when. Opening Settings does not disconnect that session.
+
+The first start of this version moves the state database to schema version 3. An older Crossbeam cannot open it afterwards.
 
 ## Turn the radio on later
 
@@ -81,7 +98,7 @@ The Crossbeam package already installed Graywolf. The modem address is already `
 
 Crossbeam looks both stations up with the FCC in the background. The lookup is advisory. A brand-new callsign that the FCC does not list yet is noted in the log, and the radio still works.
 
-When the radio is on, open Connect, type the callsign, and press Connect.
+When the radio is on, open Connect, type the callsign, and press Connect. Leave Via empty for a direct call. One digipeater callsign is optional. The page says the call keys the radio.
 
 ## The rest can wait
 

@@ -1,8 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.12.3 (2026-12-27)
 
-- The panel Connect page calls one station the radio can hear. It uses the radio even when that callsign is also listed for AX/UDP, telnet, or NET/ROM. `crossbeam connect` still tries those other paths first.
+- The panel Connect page calls one station the radio can hear. It uses the radio even when that callsign is also listed for AX/UDP, telnet, or NET/ROM. `crossbeam connect` still tries those other paths first. Via can name one digipeater. An empty Via is a direct call, and the frame has no digipeater. An empty or invalid destination or Via is refused before the radio is keyed. This station does not digipeat. Recent calls store the destination callsign only. The page still says the call keys the radio.
+- Personal mail uses `SP`, `LM`, `RM`, and `KM`. `SP` and a callsign and the message send one line to that callsign. `LM` lists mail to or from the caller. `RM` reads one. `KM` deletes one the caller sent or received. `LIST` still lists only bulletins. Another caller's `LM` does not show that mail. A caller with unread mail sees `You have N messages.` The Mail page shows every message and says that packet is not private. Personal mail is not a bulletin, so it is not copied to NomadNet or MeshCore and bulletin send does not offer it.
+- While the radio path is up, Crossbeam remembers callsigns it actually heard, callsign and time only, at most the latest 40, and drops anything older than a day. `HEARD` and the Heard page show that list. Choosing a callsign fills the Connect box and does not key the radio.
+- Bulletins has an older-than list. It uses each bulletin's stored time. Nothing is deleted until the sysop checks rows and presses Delete. Personal mail is not on that list. There is no timer.
+- Bulletins and Connect show one line for a live session: the callsign, how it is connected (`radio`, `telnet`, or `AX/UDP`), and since when. An outbound Connect and an inbound caller use that same line. Opening Settings or another page does not disconnect the session.
+- The state database moves to schema version 3 for personal mail and the heard list. An older Crossbeam cannot open it afterwards.
 
 ## 0.12.2 (2026-12-26)
 
