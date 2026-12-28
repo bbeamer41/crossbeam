@@ -1,6 +1,6 @@
 # Settings
 
-This is the same list as the settings page. Read [start.md](start.md) before you fill it in. Leave a box empty to keep that part off. Faint text in a box is an example, and `N0CALL` means "type the callsign on your license."
+This is the same list as the settings page. Read [start.md](start.md) before you fill it in. The pages around this one are [panel.md](panel.md). Leave a box empty to keep that part off. Faint text in a box is an example, and `N0CALL` means "type the callsign on your license."
 
 The admin panel and the `crossbeam` command change the same settings. A setting that is not in this list is rejected. The password is not a setting. It is stored only as a hash. The first page of the panel sets it. `crossbeam sysop password` can set or change it later.
 

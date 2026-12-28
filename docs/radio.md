@@ -110,7 +110,11 @@ crossbeam settings set kiss.tnc 127.0.0.1:8001 --state /var/lib/crossbeam
 
 Hamlib chooses the radio and sets the frequency and mode. Crossbeam starts `rigctld` for the saved radio. It is not a second service to edit. CAT PTT stays off, so Graywolf still keys the transmitter. A radio that is already on the packet frequency still only needs `kiss.tnc`.
 
-Leave `radio.model` empty to leave the radio alone. Choose the model, the USB port under `/dev/serial/by-id`, the frequency in MHz, and the mode, then save. FM is the packet choice. An unplugged radio is reported on the settings page and does not stop the node.
+Leave `radio.model` empty to leave the radio alone. The settings page shows that choice as Off. Choose the model, the USB port under `/dev/serial/by-id`, the frequency in MHz, and the mode, then save. FM is the packet choice. An empty mode is stored as FM. The other accepted modes are USB, LSB, and AM. Anything else is refused with `radio.mode must be FM, USB, LSB, or AM`.
+
+A model without a USB port is refused with `radio.device is required when radio.model is set`. A model without a frequency is refused with `radio.frequency is required when radio.model is set`. The saved settings stay as they were. The page lists only USB serial ports that have a `/dev/serial/by-id` name, plus a port you already saved. A computer with no such port offers None until you set the port with `crossbeam settings set radio.device`.
+
+Hamlib is asked for that frequency in hertz and that mode. A frequency the radio rejects is reported as `the radio rejected the frequency`, on the settings page and in the log, and the node keeps running. An unplugged radio, or a port that does not open, is reported as `the radio did not open` or `radio unplugged`. That report does not stop the node. Saving these four settings does not rebind the modem. `kiss.tnc` still waits for the next start of `crossbeam serve`.
 
 The package depends on `libhamlib-utils`. The service user is in the `dialout` group, which applies the next time the service starts. The service can open USB serial ports (`ttyUSB` and `ttyACM`). Disks and other hardware stay closed.
 

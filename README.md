@@ -10,7 +10,8 @@ This is not the Rust library of the same name. The license is GPL-3.0-or-later. 
 
 1. [Install Crossbeam](docs/install.md) and open the panel.
 2. [Save your callsign and write one bulletin](docs/start.md).
-3. [Turn the radio on](docs/radio.md) when you are ready. The panel wizard sets Graywolf at 1200 baud after you confirm each step.
+3. [Use the panel](docs/panel.md): Bulletins, Compose, Mail, Prompt, Heard, and Connect.
+4. [Turn the radio on](docs/radio.md) when you are ready. The panel wizard sets Graywolf at 1200 baud after you confirm each step. The frequency box is separate, under Radio dial on Settings.
 
 A station that connects types `?`, then `LIST`, then `READ 1`, then `BYE`. `?` also lists `SP`, `LM`, `RM`, `KM`, and `HEARD`. Prompt in the panel runs those same words on this computer.
 
@@ -76,6 +77,7 @@ The packet link, NET/ROM, NomadNet, MeshCore, and the assistant stay off while t
 | When you want it | Where to read |
 | --- | --- |
 | The panel, the password, and the first commands | [docs/install.md](docs/install.md), [docs/start.md](docs/start.md) |
+| Bulletins, mail, Prompt, Heard, and Connect | [docs/panel.md](docs/panel.md) |
 | The radio wizard, then Graywolf on 1200 baud | [docs/radio.md](docs/radio.md), then [docs/graywolf.md](docs/graywolf.md) |
 | A direct connection to one other node | [docs/link.md](docs/link.md) |
 | Callers who use a telnet program | [docs/peers.md](docs/peers.md) |
@@ -83,6 +85,7 @@ The packet link, NET/ROM, NomadNet, MeshCore, and the assistant stay off while t
 | A route through a neighbor station | [docs/netrom.md](docs/netrom.md) |
 | The same bulletin as a NomadNet page | [docs/pages.md](docs/pages.md) |
 | A MeshCore radio that answers LIST and READ | [docs/meshcore.md](docs/meshcore.md) |
+| A pinned MeshCore or Reticulum user posting through this station | [docs/identity.md](docs/identity.md) |
 | An AI assistant on the station prompt | [docs/ai.md](docs/ai.md) |
 | Every setting, with its explanation | [docs/settings.md](docs/settings.md) |
 
@@ -122,6 +125,7 @@ Compose shows the packet bulletin and the NomadNet page for one article before y
 | One digipeater | Connect can name one station in Via. An empty Via is a direct call. This station does not digipeat. |
 | Age review | Bulletins older than a number of days. Nothing is deleted until checked rows are deleted. |
 | Who is connected | Bulletins and Connect show the callsign, `radio`, `telnet`, or `AX/UDP`, and since when. |
+| Identities | A MeshCore or Reticulum user pins a callsign with `CALL`. A pinned `SEND` is stored as this station's callsign, with an attribution line. |
 
 Crossbeam does not modulate audio, and it does not start NomadNet. The radio wizard starts Graywolf only after you confirm that step. The package installs Graywolf beside it and leaves that service stopped until then. The FCC license lookup is advisory: it is logged and never keeps the radio off the air. 9600 baud is not a supported mode. The package installs `/usr/bin/crossbeam` and does not enable the Crossbeam service.
 
