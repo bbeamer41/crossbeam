@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 (2026-12-28)
+
+Checked ten features that 0.12.3 already ships: the article store, sysop access, the bulletin board, the station prompt, the AX/UDP link, telnet, FBB bulletins, NomadNet pages, the radio path, and personal mail.
+
+- `docs/PLAN.md` said a packet-radio transmission is sent only when the FCC lists the station as an active amateur license. That sentence was already wrong. Since 0.11.0 the lookup is advisory. A failed lookup, or a call the FCC does not list, does not keep the radio off. The lookup still runs for each radio session and is written to the log. `TestPlanFCCLookupIsAdvisory` keeps the plan page on that rule.
+
 ## 0.12.3 (2026-12-27)
 
 - The panel Connect page calls one station the radio can hear. It uses the radio even when that callsign is also listed for AX/UDP, telnet, or NET/ROM. `crossbeam connect` still tries those other paths first. Via can name one digipeater. An empty Via is a direct call, and the frame has no digipeater. An empty or invalid destination or Via is refused before the radio is keyed. This station does not digipeat. Recent calls store the destination callsign only. The page still says the call keys the radio.
