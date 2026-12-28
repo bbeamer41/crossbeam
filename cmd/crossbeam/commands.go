@@ -392,6 +392,7 @@ func startLink(ctx context.Context, st *store.Store, assistant *ai.Service, ids 
 		Telnet:       telnetAddr,
 		TelnetPeers:  telnetPeers,
 		FBB:          fbbAddr,
+		Store:        st,
 		FBBPeers:     fbbPeers,
 		License:      license,
 		Local:        call,

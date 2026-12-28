@@ -19,6 +19,7 @@ import (
 
 	"github.com/bbeamer41/crossbeam/internal/ax25"
 	"github.com/bbeamer41/crossbeam/internal/bulletin"
+	"github.com/bbeamer41/crossbeam/internal/kiss"
 	"github.com/bbeamer41/crossbeam/internal/link"
 	"github.com/bbeamer41/crossbeam/internal/store"
 )
@@ -856,6 +857,114 @@ func axudpAddr(banner string) string {
 		rest = rest[:nl]
 	}
 	return strings.TrimSpace(rest)
+}
+
+func TestServeRecordsAHeardCallsign(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	stdout, stderr, code := captureIn(context.Background(), []string{"sysop", "password", "--state", dir}, strings.NewReader("test-password-1\ntest-password-1\n"))
+	if code != 0 {
+		t.Fatalf("password %d %s %s", code, stdout, stderr)
+	}
+	if _, stderr, code = capture([]string{"settings", "set", "--state", dir, "station.callsign", "K5LEB"}); code != 0 {
+		t.Fatal(stderr)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		accepted <- conn
+	}()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var out lockedBuffer
+	var errb lockedBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- run(ctx, []string{
+			"serve", "--state", dir, "--listen", "127.0.0.1:0",
+			"--kiss", ln.Addr().String(),
+			"--telnet", "", "--fbb", "", "--link", "",
+		}, strings.NewReader(""), &out, &errb)
+	}()
+	var conn net.Conn
+	select {
+	case conn = <-accepted:
+	case <-time.After(8 * time.Second):
+		cancel()
+		t.Fatalf("kiss was not dialed\n%s\n%s", out.String(), errb.String())
+	}
+	defer conn.Close()
+	go func() { _, _ = io.Copy(io.Discard, conn) }()
+
+	n0call, err := ax25.Parse("N0CALL")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cq, err := ax25.Parse("CQ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	station, err := ax25.Parse("K5LEB")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ui := ax25.Frame{
+		Dest: cq, Src: n0call, Command: true,
+		Control: ax25.UI, PID: ax25.PIDText, Info: []byte("beacon"),
+	}
+	own := ui
+	own.Src = station
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	deadline := time.Now().Add(4 * time.Second)
+	var heard []store.Heard
+	for {
+		if _, err := conn.Write(kiss.Encode(kiss.CmdData, own.EncodeBody())); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.Write(kiss.Encode(kiss.CmdData, ui.EncodeBody())); err != nil {
+			t.Fatal(err)
+		}
+		heard, err = st.ListHeard(context.Background(), time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if heardCallSign(heard, "N0CALL") && !heardCallSign(heard, "K5LEB") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("heard %+v\n%s\n%s", heard, out.String(), errb.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	select {
+	case code = <-done:
+		if code != 0 {
+			t.Fatalf("serve exit %d %s", code, errb.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("serve did not stop")
+	}
+}
+
+func heardCallSign(items []store.Heard, call string) bool {
+	for _, item := range items {
+		if item.Call == call {
+			return true
+		}
+	}
+	return false
 }
 
 func dialUnix(path string) bool {

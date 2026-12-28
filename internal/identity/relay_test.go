@@ -74,6 +74,10 @@ func TestRelayNeedsAPin(t *testing.T) {
 func TestRelayedPostIsTheStationsWithAttribution(t *testing.T) {
 	h := pinned(t, nil)
 	ctx := context.Background()
+	current, err := h.st.Settings(ctx)
+	if err != nil || current[settings.KeyAIEnabled] != "false" {
+		t.Fatalf("posting required the assistant %v %v", current[settings.KeyAIEnabled], err)
+	}
 	reply := h.svc.Relay(ctx, meshA, "SEND ALL @ TX Net tonight\nCheck in at 8.\n.")
 	if !strings.Contains(reply, "goes out as K5LEB") {
 		t.Fatalf("reply %q", reply)
