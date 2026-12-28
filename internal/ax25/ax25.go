@@ -79,6 +79,22 @@ func (a Address) Equal(b Address) bool {
 	return a.Call == b.Call && a.SSID == b.SSID
 }
 
+// AcceptRepeated reports whether this station should take the frame.
+// A digipeater that has not repeated it is someone else's hop, and this
+// station does not digipeat. A path that is already repeated is cleared.
+func AcceptRepeated(f *Frame) bool {
+	if f == nil {
+		return false
+	}
+	for i := range f.Digis {
+		if !f.Digis[i].Repeated {
+			return false
+		}
+	}
+	f.Digis = nil
+	return true
+}
+
 // Frame is one AX.25 frame without HDLC flags. Info is set for I and UI frames.
 type Frame struct {
 	Dest    Address

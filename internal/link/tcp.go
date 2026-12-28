@@ -119,13 +119,43 @@ func (n *Node) releaseTCP(kind string, conn net.Conn) {
 }
 
 func (n *Node) serveTCP(conn net.Conn, kind string) {
-	defer n.releaseTCP(kind, conn)
+	var noted string
+	defer func() {
+		if noted != "" {
+			n.dropSession(noted, "telnet")
+		}
+		n.releaseTCP(kind, conn)
+	}()
 	var rw io.ReadWriteCloser = deadlineConn{Conn: conn, idle: tcpIdle}
 	if kind == "telnet" {
 		rw = telnet.Wrap(rw)
 	}
 	allow, label := n.tcpPolicy(kind, conn)
+	if kind == "telnet" {
+		if call := telnetCall(label); call != "" {
+			n.noteSession(call, "telnet")
+			noted = call
+		}
+	}
 	n.user(ax25.Address{}, &sessionGate{ReadWriteCloser: rw, allow: allow, label: label})
+}
+
+// telnetCall is the listed callsign for this telnet peer. A connection
+// with no listed callsign is not shown.
+func telnetCall(label string) string {
+	fields := strings.Fields(label)
+	if len(fields) == 0 {
+		return ""
+	}
+	first := strings.Split(fields[0], ",")[0]
+	if strings.EqualFold(first, "telnet") || strings.EqualFold(first, "fbb") || strings.EqualFold(first, "unknown") {
+		return ""
+	}
+	addr, err := ax25.Parse(first)
+	if err != nil {
+		return ""
+	}
+	return addr.String()
 }
 
 // tcpPolicy allows a bulletin forward only when the remote IP is one of

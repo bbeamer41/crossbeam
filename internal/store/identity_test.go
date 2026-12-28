@@ -46,7 +46,7 @@ func TestMigrateV1ToV2(t *testing.T) {
 	}
 	ctx := context.Background()
 	var version int
-	if err := s.db.QueryRowContext(ctx, `SELECT version FROM schema_meta`).Scan(&version); err != nil || version != 2 {
+	if err := s.db.QueryRowContext(ctx, `SELECT version FROM schema_meta`).Scan(&version); err != nil || version != 3 {
 		t.Fatalf("version %d %v", version, err)
 	}
 	all, err := s.AllArticles(ctx)
@@ -64,7 +64,7 @@ func TestMigrateV1ToV2(t *testing.T) {
 		t.Fatalf("settings %v %v", current["station.callsign"], err)
 	}
 	s.Close()
-	// A second open leaves version 2 alone and keeps the new rows.
+	// A second open leaves version 3 alone and keeps the new rows.
 	s, err = Open(dir)
 	if err != nil {
 		t.Fatal(err)

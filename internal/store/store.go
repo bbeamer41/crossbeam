@@ -32,7 +32,7 @@ const (
 	minPasswordRunes = 8
 	maxPasswordBytes = 72
 	sessionHours     = 12
-	schemaVersion    = 2
+	schemaVersion    = 3
 	// passwordMatchRule is the repeated-entry rule. ValidatePassword does
 	// not see both entries, so the form and the command check it themselves.
 	passwordMatchRule = "Type the same password in both boxes."
@@ -188,7 +188,10 @@ func (s *Store) migrate(ctx context.Context) error {
 		if err := s.create(ctx); err != nil {
 			return err
 		}
-		return s.upgradeV2(ctx)
+		if err := s.upgradeV2(ctx); err != nil {
+			return err
+		}
+		return s.upgradeV3(ctx)
 	}
 	if err != nil {
 		return err
@@ -199,7 +202,12 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	switch version {
 	case 1:
-		return s.upgradeV2(ctx)
+		if err := s.upgradeV2(ctx); err != nil {
+			return err
+		}
+		return s.upgradeV3(ctx)
+	case 2:
+		return s.upgradeV3(ctx)
 	case schemaVersion:
 		return nil
 	default:

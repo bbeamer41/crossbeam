@@ -138,7 +138,7 @@ sudo systemctl restart crossbeam
 crossbeam connect W1AW-1 --socket /run/crossbeam/terminal.sock
 ```
 
-`?` lists the commands. `LIST` lists the bulletins. `READ` and a number reads one. `BYE` disconnects. The panel Prompt page runs those same commands on this computer. The terminal socket is mode `0660`, next to the admin socket, so a user in the `crossbeam` group can connect without reading the state directory.
+`?` lists the commands, including `SP`, `LM`, `RM`, `KM`, and `HEARD`. `LIST` lists the bulletins. `READ` and a number reads one. `BYE` disconnects. The panel Prompt page runs those same commands on this computer. The terminal socket is mode `0660`, next to the admin socket, so a user in the `crossbeam` group can connect without reading the state directory.
 
 ## Radio
 

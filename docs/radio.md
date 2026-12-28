@@ -87,6 +87,12 @@ KISS timing bytes are sent first, so a hardware TNC still gets its parameters. T
 4. Otherwise, when `kiss.tnc` is set, the callsign is dialed on the radio. It does not have to be in `link.peers`. The FCC lookup for it is advisory and is logged.
 5. Otherwise the command reports that the callsign is not listed.
 
+The panel Connect page calls one station this radio can hear. It always uses the radio, even when that callsign is also in `link.peers`, `telnet.peers`, or a NET/ROM route. `crossbeam connect` is still the command that tries the other paths first, and that command does not take a digipeater.
+
+Leave Via empty for a direct call. The frame then has no digipeater. One digipeater callsign is optional. An empty or invalid destination or Via is refused before any dial. This station does not digipeat, and Graywolf's digipeater and iGate stay off. Recent calls store the destination callsign only, not the path. The page still says the call keys the radio.
+
+Heard, next to Connect, lists callsigns the radio path has decoded. Choosing one fills the callsign box and does not dial. While a session is up, Bulletins and Connect show the callsign, `radio`, and the time it started. Opening another page does not disconnect it. A second radio call is refused while one is already up.
+
 `crossbeam bulletin send` uses a listed AX/UDP station, or else an `fbb.peers` station. It does not use telnet, the radio, or a NET/ROM circuit. NET/ROM broadcasts stay on AX/UDP.
 
 When the TNC is down, or a write to it fails, Crossbeam closes that TCP connection and dials again. An AX.25 session retries its own frames across that gap.

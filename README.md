@@ -4,7 +4,7 @@ Crossbeam is a bulletin board for an amateur radio station, by K5LEB. You write 
 
 A Technician license is enough to begin. You can have a working board on this computer before a radio is plugged in.
 
-This is not the Rust library of the same name. The license is GPL-3.0-or-later. See `LICENSE`. Changes are listed in `CHANGELOG.md`. This page describes version 0.12.2.
+This is not the Rust library of the same name. The license is GPL-3.0-or-later. See `LICENSE`. Changes are listed in `CHANGELOG.md`. This page describes version 0.12.3.
 
 ## Start here
 
@@ -12,7 +12,7 @@ This is not the Rust library of the same name. The license is GPL-3.0-or-later. 
 2. [Save your callsign and write one bulletin](docs/start.md).
 3. [Turn the radio on](docs/radio.md) when you are ready. The panel wizard sets Graywolf at 1200 baud after you confirm each step.
 
-A station that connects types `?`, then `LIST`, then `READ 1`, then `BYE`. Prompt in the panel runs those same words on this computer.
+A station that connects types `?`, then `LIST`, then `READ 1`, then `BYE`. `?` also lists `SP`, `LM`, `RM`, `KM`, and `HEARD`. Prompt in the panel runs those same words on this computer.
 
 Examples in these pages use `N0CALL` as a placeholder. Type the callsign on your license.
 
@@ -110,13 +110,18 @@ Compose shows the packet bulletin and the NomadNet page for one article before y
 | AX/UDP link | `crossbeam connect` reaches another node's prompt. Port 10093 is the usual choice. A listed station is dialed directly. |
 | Telnet | A station in `telnet.peers` is dialed over telnet. |
 | NET/ROM | A station a listed neighbor has announced is reached across more than one hop. Frozen until after 1.0. |
-| KISS radio | When `kiss.tnc` is set, a station with no listing and no route is dialed at 1200 baud. |
+| KISS radio | When `kiss.tnc` is set, a station with no listing and no route is dialed at 1200 baud. The panel Connect page uses the radio even when the callsign is also listed another way. |
 | FBB bulletins | `crossbeam bulletin send` publishes stored articles and takes the peer's bulletins. It uses FBB TCP when the station is in `fbb.peers` and not in `link.peers`. |
 | NomadNet pages | `crossbeam page publish` writes each article into a pages directory. `crossbeam page ingest` reads a page back. The article stays in the store when that directory is unavailable. |
 | MeshCore | When `mesh.device` is set, a companion radio announces the station callsign. A MeshCore user messages it like any other contact. `LIST` and `READ` use the same store. |
 | AI assistant | When `ai.enabled` is on, a caller types `AI` at the prompt and chats with a model on your own network. MeshCore and Reticulum can reach it after you approve each sender. Frozen until after 1.0. |
 | MCP | `crossbeam mcp` serves the store over standard input and output. It can preview an article and report the panel address. It does not open a network port. Its write tools are on by default and are frozen until after 1.0. |
 | Radio dial | The settings page can choose a plugged-in radio and set its frequency and mode. Hamlib does that. Graywolf still sends the audio and keys the transmitter. |
+| Personal mail | `SP` sends one line to a callsign. `LM`, `RM`, and `KM` list, read, and delete that caller's mail. It is not a bulletin. |
+| Heard | Callsigns the radio path decoded, on `HEARD` and the Heard page. Choosing one fills Connect and does not key the radio. |
+| One digipeater | Connect can name one station in Via. An empty Via is a direct call. This station does not digipeat. |
+| Age review | Bulletins older than a number of days. Nothing is deleted until checked rows are deleted. |
+| Who is connected | Bulletins and Connect show the callsign, `radio`, `telnet`, or `AX/UDP`, and since when. |
 
 Crossbeam does not modulate audio, and it does not start NomadNet. The radio wizard starts Graywolf only after you confirm that step. The package installs Graywolf beside it and leaves that service stopped until then. The FCC license lookup is advisory: it is logged and never keeps the radio off the air. 9600 baud is not a supported mode. The package installs `/usr/bin/crossbeam` and does not enable the Crossbeam service.
 

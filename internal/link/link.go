@@ -160,6 +160,19 @@ type Node struct {
 	radioKnown   map[string]radioResult
 	radioJobs    map[string]*radioJob
 	radioBusy    int
+	// radioPins keeps a panel call on the KISS radio even when that
+	// callsign is also a listed AX/UDP station. The count drops when
+	// the panel session closes.
+	radioPinMu sync.Mutex
+	radioPins  map[string]int
+
+	// board is the station store. Heard callsigns are written there.
+	// Mail stays in that store and is not an article.
+	board *store.Store
+
+	// sessions is who is connected right now. It is process memory.
+	sessionMu sync.Mutex
+	sessions  []Presence
 
 	telnetLn net.Listener
 	fbbLn    net.Listener
@@ -262,6 +275,7 @@ func Listen(cfg Config) (*Node, error) {
 		kissAddr:  kissAddr,
 		kissWait:  cfg.KissRetry,
 		license:   cfg.License,
+		board:     cfg.Store,
 		telnetTo:  map[string]string{},
 		fbbTo:     map[string]string{},
 		tcpLive:   map[net.Conn]struct{}{},
@@ -270,7 +284,7 @@ func Listen(cfg Config) (*Node, error) {
 	if n.user == nil {
 		local := cfg.Local
 		board := cfg.Store
-		n.user = func(_ ax25.Address, rw io.ReadWriteCloser) { servePrompt(board, local, rw) }
+		n.user = func(remote ax25.Address, rw io.ReadWriteCloser) { servePrompt(board, local, remote, rw) }
 	}
 	paclen := cfg.Paclen
 	if paclen < 1 || paclen > ax25.DefaultPaclen {
@@ -495,6 +509,12 @@ func (n *Node) transmit(remote ax25.Address, frame ax25.Frame) {
 	addr := n.lookupAddr(remote)
 	n.mu.Unlock()
 	if drop != nil && drop(frame) {
+		return
+	}
+	// A panel call stays on the radio for the whole session, including
+	// when the same callsign is listed for AX/UDP.
+	if n.radioPinned(remote) && n.kissAddress() != "" {
+		n.writeKiss(frame)
 		return
 	}
 	// A station that has a UDP route stays on UDP. A closed socket does
@@ -1032,6 +1052,7 @@ func (n *Node) beginSession(remote ax25.Address, inbound bool) {
 		delete(n.peerPort, key)
 		delete(n.setupAddr, key)
 		delete(n.setupAt, key)
+		n.noteSession(key, n.sessionKind(remote))
 		return
 	}
 	from := n.setupAddr[key]
@@ -1048,6 +1069,70 @@ func (n *Node) beginSession(remote ax25.Address, inbound bool) {
 	if guest, ok := n.guests[key]; ok {
 		guest.active = true
 	}
+	n.noteSession(key, n.sessionKind(remote))
+}
+
+// sessionKind reports how this AX.25 session is carried. The caller
+// already holds n.mu. A panel call stays on the radio even when the
+// callsign is also listed for AX/UDP.
+func (n *Node) sessionKind(remote ax25.Address) string {
+	if n.radioPinned(remote) || (n.kissAddress() != "" && n.lookupAddr(remote) == nil) {
+		return "radio"
+	}
+	return "AX/UDP"
+}
+
+// Presence is one live session the panel can show.
+type Presence struct {
+	Call  string
+	Kind  string
+	Since time.Time
+}
+
+func (n *Node) noteSession(call, kind string) {
+	if n == nil || call == "" || kind == "" {
+		return
+	}
+	n.sessionMu.Lock()
+	defer n.sessionMu.Unlock()
+	for _, item := range n.sessions {
+		if item.Call == call && item.Kind == kind {
+			return
+		}
+	}
+	n.sessions = append(n.sessions, Presence{
+		Call:  call,
+		Kind:  kind,
+		Since: time.Now().UTC().Truncate(time.Second),
+	})
+}
+
+func (n *Node) dropSession(call, kind string) {
+	if n == nil || call == "" {
+		return
+	}
+	n.sessionMu.Lock()
+	defer n.sessionMu.Unlock()
+	kept := make([]Presence, 0, len(n.sessions))
+	for _, item := range n.sessions {
+		if item.Call == call && item.Kind == kind {
+			continue
+		}
+		kept = append(kept, item)
+	}
+	n.sessions = kept
+}
+
+// Sessions returns the live sessions. The panel reads this list.
+func (n *Node) Sessions() []Presence {
+	if n == nil {
+		return nil
+	}
+	n.sessionMu.Lock()
+	defer n.sessionMu.Unlock()
+	out := make([]Presence, len(n.sessions))
+	copy(out, n.sessions)
+	return out
 }
 
 func cloneUDP(from *net.UDPAddr) *net.UDPAddr {
@@ -1062,6 +1147,8 @@ func (n *Node) endSession(remote ax25.Address) {
 	delete(n.peerPort, key)
 	delete(n.setupAddr, key)
 	delete(n.setupAt, key)
+	n.dropSession(key, "radio")
+	n.dropSession(key, "AX/UDP")
 	if _, ok := n.guests[key]; !ok {
 		return
 	}
@@ -1203,6 +1290,7 @@ func (n *Node) serveTerm(conn net.Conn) {
 		return
 	}
 	var rw io.ReadWriteCloser
+	sessionKind := ""
 	_, listedErr := n.listed(call)
 	telnetTarget, telnetOK := n.tcpTarget(n.telnetTo, call)
 	routed := false
@@ -1220,13 +1308,14 @@ func (n *Node) serveTerm(conn net.Conn) {
 		ctx, cancel := context.WithTimeout(context.Background(), n.dialFor)
 		rw, err = n.dialTelnet(ctx, telnetTarget)
 		cancel()
+		sessionKind = "telnet"
 	case routed:
 		ctx, cancel := context.WithTimeout(context.Background(), n.dialFor*3)
 		rw, err = n.routes.Connect(ctx, addr)
 		cancel()
 	case n.kissAddress() != "":
 		ctx, cancel := context.WithTimeout(context.Background(), n.dialFor)
-		rw, err = n.dialRadio(ctx, addr)
+		rw, err = n.dialRadio(ctx, addr, ax25.Address{})
 		cancel()
 	default:
 		err = fmt.Errorf("%s is not listed", addr)
@@ -1237,6 +1326,10 @@ func (n *Node) serveTerm(conn net.Conn) {
 		return
 	}
 	defer rw.Close()
+	if sessionKind == "telnet" {
+		n.noteSession(addr.String(), "telnet")
+		defer n.dropSession(addr.String(), "telnet")
+	}
 	if _, err := fmt.Fprintf(conn, "OK\n"); err != nil {
 		return
 	}
@@ -1385,6 +1478,10 @@ func terminalCommand(line string) (string, string) {
 	}
 }
 
+// TerminalError is the text an operator can be shown. Paths, database
+// names, and similar details are replaced with a plain failure.
+func TerminalError(err error) string { return termErr(err) }
+
 func termErr(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return "connection timed out"
@@ -1435,10 +1532,18 @@ func readCRLF(r io.Reader, max int) (string, error) {
 	}
 }
 
-func servePrompt(board *store.Store, local ax25.Address, rw io.ReadWriteCloser) {
+func servePrompt(board *store.Store, local, remote ax25.Address, rw io.ReadWriteCloser) {
 	defer rw.Close()
 	name := local.String()
-	if _, err := fmt.Fprintf(rw, "Crossbeam %s\r%s>\r", name, name); err != nil {
+	caller := ""
+	unread := 0
+	if remote.Call != "" && board != nil {
+		caller = remote.String()
+		if n, err := board.UnreadMail(context.Background(), caller); err == nil {
+			unread = n
+		}
+	}
+	if _, err := io.WriteString(rw, bbs.Greeting(name, unread)+name+">\r"); err != nil {
 		return
 	}
 	in := &crReader{r: rw}
@@ -1451,7 +1556,7 @@ func servePrompt(board *store.Store, local ax25.Address, rw io.ReadWriteCloser) 
 			}
 			return
 		}
-		bye, err := bbs.Command(context.Background(), board, name, line, rw)
+		bye, err := bbs.CommandWith(context.Background(), board, name, line, rw, bbs.Options{Caller: caller})
 		if err != nil || bye {
 			return
 		}
