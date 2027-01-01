@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -28,12 +29,15 @@ import (
 
 type gwAudio struct {
 	ID        uint32
+	Name      string
 	Direction string
 	Path      string
+	Gain      float64
 }
 
 type gwChannel struct {
 	ID      uint32
+	Name    string
 	Input   uint32
 	Output  uint32
 	BitRate uint32
@@ -41,6 +45,9 @@ type gwChannel struct {
 
 type gwPTT struct {
 	ChannelID uint32
+	Method    string
+	Path      string
+	GPIO      uint32
 }
 
 type gwKiss struct {
@@ -127,7 +134,7 @@ func newGraywolfFake(t *testing.T) (*httptest.Server, *gwCapture) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		cap.record(r.Method, r.URL.Path, raw)
-		if strings.Contains(r.URL.Path, "test-tx") || strings.Contains(r.URL.Path, "/ptt/") {
+		if strings.Contains(r.URL.Path, "test-tx") || (strings.Contains(r.URL.Path, "/ptt/") && r.Method != http.MethodPut) {
 			http.NotFound(w, r)
 			return
 		}
@@ -150,21 +157,24 @@ func newGraywolfFake(t *testing.T) (*httptest.Server, *gwCapture) {
 			list := make([]map[string]any, 0, len(cap.audios))
 			for _, dev := range cap.audios {
 				list = append(list, map[string]any{
-					"id": dev.ID, "direction": dev.Direction, "device_path": dev.Path, "source_type": "soundcard",
+					"id": dev.ID, "name": dev.Name, "direction": dev.Direction, "device_path": dev.Path, "source_type": "soundcard",
+					"sample_rate": 48000, "channels": 1, "format": "s16", "gain_db": dev.Gain,
 				})
 			}
 			cap.mu.Unlock()
 			_ = json.NewEncoder(w).Encode(list)
 		case "POST /api/audio-devices":
 			var req struct {
-				Direction string `json:"direction"`
-				Path      string `json:"device_path"`
+				Name      string  `json:"name"`
+				Direction string  `json:"direction"`
+				Path      string  `json:"device_path"`
+				Gain      float64 `json:"gain_db"`
 			}
 			_ = json.Unmarshal(raw, &req)
 			cap.mu.Lock()
 			cap.nextAudio++
 			id := cap.nextAudio
-			cap.audios = append(cap.audios, gwAudio{ID: id, Direction: req.Direction, Path: req.Path})
+			cap.audios = append(cap.audios, gwAudio{ID: id, Name: req.Name, Direction: req.Direction, Path: req.Path, Gain: req.Gain})
 			cap.mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]uint32{"id": id})
 		case "GET /api/channels":
@@ -173,14 +183,17 @@ func newGraywolfFake(t *testing.T) (*httptest.Server, *gwCapture) {
 			for _, ch := range cap.channels {
 				in := ch.Input
 				list = append(list, map[string]any{
-					"id": ch.ID, "input_device_id": in, "output_device_id": ch.Output,
+					"id": ch.ID, "name": ch.Name, "input_device_id": in, "output_device_id": ch.Output,
 					"modem_type": "afsk", "bit_rate": ch.BitRate, "mode": "packet",
+					"mark_freq": 1200, "space_freq": 2200, "profile": "A", "num_slicers": 1,
+					"fix_bits": "none", "num_decoders": 1, "enabled": true,
 				})
 			}
 			cap.mu.Unlock()
 			_ = json.NewEncoder(w).Encode(list)
 		case "POST /api/channels":
 			var req struct {
+				Name    string  `json:"name"`
 				Input   *uint32 `json:"input_device_id"`
 				Output  uint32  `json:"output_device_id"`
 				BitRate uint32  `json:"bit_rate"`
@@ -195,24 +208,28 @@ func newGraywolfFake(t *testing.T) (*httptest.Server, *gwCapture) {
 			if n := len(cap.channels); n > 0 {
 				id = cap.channels[n-1].ID + 1
 			}
-			cap.channels = append(cap.channels, gwChannel{ID: id, Input: in, Output: req.Output, BitRate: req.BitRate})
+			cap.channels = append(cap.channels, gwChannel{ID: id, Name: req.Name, Input: in, Output: req.Output, BitRate: req.BitRate})
 			cap.mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]uint32{"id": id})
 		case "GET /api/ptt":
 			cap.mu.Lock()
 			list := make([]map[string]any, 0, len(cap.ptts))
 			for i, row := range cap.ptts {
-				list = append(list, map[string]any{"id": uint32(i + 1), "channel_id": row.ChannelID, "method": "vox"})
+				list = append(list, map[string]any{"id": uint32(i + 1), "channel_id": row.ChannelID, "method": row.Method,
+					"device_path": row.Path, "gpio_pin": row.GPIO, "slot_time_ms": 10, "persist": 63})
 			}
 			cap.mu.Unlock()
 			_ = json.NewEncoder(w).Encode(list)
 		case "POST /api/ptt":
 			var req struct {
 				ChannelID uint32 `json:"channel_id"`
+				Method    string `json:"method"`
+				Path      string `json:"device_path"`
+				GPIO      uint32 `json:"gpio_pin"`
 			}
 			_ = json.Unmarshal(raw, &req)
 			cap.mu.Lock()
-			cap.ptts = append(cap.ptts, gwPTT{ChannelID: req.ChannelID})
+			cap.ptts = append(cap.ptts, gwPTT{ChannelID: req.ChannelID, Method: req.Method, Path: req.Path, GPIO: req.GPIO})
 			cap.mu.Unlock()
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"id":1}`))
@@ -222,7 +239,7 @@ func newGraywolfFake(t *testing.T) (*httptest.Server, *gwCapture) {
 			for _, row := range cap.kisses {
 				list = append(list, map[string]any{
 					"id": row.ID, "type": row.Type, "tcp_port": row.TCPPort, "channel": row.Channel,
-					"mode": "modem", "local_only": true,
+					"mode": "modem", "local_only": true, "enabled": true, "allow_connected_mode": true,
 				})
 			}
 			cap.mu.Unlock()
@@ -251,11 +268,108 @@ func newGraywolfFake(t *testing.T) (*httptest.Server, *gwCapture) {
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"id":1}`))
 		default:
+			if cap.put(w, r, raw) {
+				return
+			}
 			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(srv.Close)
 	return srv, cap
+}
+
+// put handles the Graywolf update calls the wizard uses on a re-run.
+func (cap *gwCapture) put(w http.ResponseWriter, r *http.Request, raw []byte) bool {
+	if r.Method != http.MethodPut {
+		return false
+	}
+	var id uint32
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/api/audio-devices/"):
+		if _, err := fmt.Sscanf(strings.TrimPrefix(r.URL.Path, "/api/audio-devices/"), "%d", &id); err != nil {
+			return false
+		}
+		var req struct {
+			Path string  `json:"device_path"`
+			Gain float64 `json:"gain_db"`
+		}
+		_ = json.Unmarshal(raw, &req)
+		cap.mu.Lock()
+		defer cap.mu.Unlock()
+		for i := range cap.audios {
+			if cap.audios[i].ID == id {
+				cap.audios[i].Path, cap.audios[i].Gain = req.Path, req.Gain
+				w.WriteHeader(http.StatusOK)
+				return true
+			}
+		}
+		http.NotFound(w, r)
+		return true
+	case strings.HasPrefix(r.URL.Path, "/api/channels/"):
+		if _, err := fmt.Sscanf(strings.TrimPrefix(r.URL.Path, "/api/channels/"), "%d", &id); err != nil {
+			return false
+		}
+		var req struct {
+			Input  *uint32 `json:"input_device_id"`
+			Output uint32  `json:"output_device_id"`
+		}
+		_ = json.Unmarshal(raw, &req)
+		cap.mu.Lock()
+		defer cap.mu.Unlock()
+		for i := range cap.channels {
+			if cap.channels[i].ID == id {
+				if req.Input != nil {
+					cap.channels[i].Input = *req.Input
+				}
+				cap.channels[i].Output = req.Output
+				w.WriteHeader(http.StatusOK)
+				return true
+			}
+		}
+		http.NotFound(w, r)
+		return true
+	case strings.HasPrefix(r.URL.Path, "/api/ptt/"):
+		if _, err := fmt.Sscanf(strings.TrimPrefix(r.URL.Path, "/api/ptt/"), "%d", &id); err != nil {
+			return false
+		}
+		var req struct {
+			Method string `json:"method"`
+			Path   string `json:"device_path"`
+			GPIO   uint32 `json:"gpio_pin"`
+		}
+		_ = json.Unmarshal(raw, &req)
+		cap.mu.Lock()
+		defer cap.mu.Unlock()
+		for i := range cap.ptts {
+			if cap.ptts[i].ChannelID == id {
+				cap.ptts[i].Method, cap.ptts[i].Path, cap.ptts[i].GPIO = req.Method, req.Path, req.GPIO
+				w.WriteHeader(http.StatusOK)
+				return true
+			}
+		}
+		http.NotFound(w, r)
+		return true
+	case strings.HasPrefix(r.URL.Path, "/api/kiss/"):
+		if _, err := fmt.Sscanf(strings.TrimPrefix(r.URL.Path, "/api/kiss/"), "%d", &id); err != nil {
+			return false
+		}
+		var req struct {
+			Channel uint32 `json:"channel"`
+		}
+		_ = json.Unmarshal(raw, &req)
+		cap.mu.Lock()
+		defer cap.mu.Unlock()
+		for i := range cap.kisses {
+			if cap.kisses[i].ID == id {
+				cap.kisses[i].Channel = req.Channel
+				w.WriteHeader(http.StatusOK)
+				return true
+			}
+		}
+		http.NotFound(w, r)
+		return true
+	}
+	return false
 }
 
 type radioFake struct {
