@@ -1,6 +1,6 @@
 # Settings
 
-This is the same list as the settings page. Read [start.md](start.md) before you fill it in. Leave a box empty to keep that part off. Faint text in a box is an example, and `N0CALL` means "type the callsign on your license."
+This is the same list as the settings page. Read [start.md](start.md) before you fill it in. The pages around this one are [panel.md](panel.md). Leave a box empty to keep that part off. Faint text in a box is an example, and `N0CALL` means "type the callsign on your license."
 
 The admin panel and the `crossbeam` command change the same settings. A setting that is not in this list is rejected. The password is not a setting. It is stored only as a hash. The first page of the panel sets it. `crossbeam sysop password` can set or change it later.
 
@@ -166,7 +166,7 @@ The settings page lists every USB serial port, by its `/dev/serial/by-id` name w
 
 ## ai.enabled
 
-Let callers chat with an AI model that runs on a computer on your own network. A caller types AI at the station prompt to start, /EXIT to come back to the prompt, and BYE to disconnect. It is off until you turn it on. You are still the control operator for every reply this station sends, and each question and reply is written to the AI log so you can review it.
+Let callers chat with an AI model that runs on a computer on your own network. A caller types AI at the station prompt to start, /EXIT to come back to the prompt, and BYE to disconnect. It is off until you turn it on. You are still the control operator for every reply this station sends, and each question and reply is written to the AI log so you can review it. (Frozen until after 1.0)
 
 The only values are `true` and `false`. The default is `false`. While it is false, AI at the station prompt answers that the assistant is not turned on, and nothing is sent to the AI server. When it is true, `ai.url` and `ai.model` must not be empty. Their defaults are enough for Ollama on this computer. See `docs/ai.md`.
 

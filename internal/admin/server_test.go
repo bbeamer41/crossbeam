@@ -58,7 +58,7 @@ func TestPanelFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	body = readAll(t, res)
-	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "image/svg+xml" || !strings.Contains(body, "Texas") {
+	if res.StatusCode == http.StatusOK {
 		t.Fatalf("mark %d %s", res.StatusCode, res.Header.Get("Content-Type"))
 	}
 	res, err = anon.Get(base + "/fonts/source-sans-3-latin.woff2")
@@ -91,7 +91,7 @@ func TestPanelFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	body = readAll(t, res)
-	if res.StatusCode != http.StatusUnauthorized || !strings.Contains(body, "The password is not right.") || !strings.Contains(body, "Texas Packet Radio Society") || !strings.Contains(body, "Presented by Texas Packet Radio Society") || !strings.Contains(body, `id="theme-toggle"`) || !strings.Contains(body, "Dark mode") {
+	if res.StatusCode != http.StatusUnauthorized || !strings.Contains(body, "The password is not right.") || strings.Contains(body, "Texas Packet Radio Society") || !strings.Contains(body, `<span class="brand-full">Crossbeam</span>`) || !strings.Contains(body, `id="theme-toggle"`) || !strings.Contains(body, "Dark mode") {
 		t.Fatalf("bad login %d %s", res.StatusCode, body)
 	}
 
@@ -137,7 +137,7 @@ func TestPanelFlow(t *testing.T) {
 	if !strings.Contains(page, "Save your callsign first.") {
 		t.Fatal("settings hid the first-hour line")
 	}
-	if !strings.Contains(page, `<span class="brand-full">Texas Packet Radio Society</span>`) {
+	if !strings.Contains(page, `<span class="brand-full">Crossbeam</span>`) {
 		t.Fatal("header changed before a callsign was saved")
 	}
 	if !strings.Contains(page, `id="theme-toggle"`) || !strings.Contains(page, "Dark mode") {
@@ -395,7 +395,7 @@ func TestPanelFlow(t *testing.T) {
 		t.Fatalf("radio steps after the callsign: %s", page)
 	}
 	if !strings.Contains(page, `<span class="brand-full">K5LEB</span>`) {
-		t.Fatal("header kept the society name after the callsign was saved")
+		t.Fatal("header did not show the callsign after it was saved")
 	}
 	res, err = client.Get(base + "/settings")
 	if err != nil {
@@ -1210,9 +1210,14 @@ func TestWebAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 	pageText := string(html)
-	for _, needle := range []string{"Texas Packet Radio Society", "Presented by Texas Packet Radio Society", "/mark.svg", "/theme.js", `id="theme-toggle"`, "Dark mode"} {
+	for _, needle := range []string{"/theme.js", `id="theme-toggle"`, "Dark mode"} {
 		if !strings.Contains(pageText, needle) {
 			t.Errorf("template missing %s", needle)
+		}
+	}
+	for _, needle := range []string{"Texas Packet Radio Society", "Presented by", "/mark.svg", "/favicon.svg"} {
+		if strings.Contains(pageText, needle) {
+			t.Errorf("template still has %s", needle)
 		}
 	}
 	if strings.Index(pageText, "/theme.js") > strings.Index(pageText, "/app.css") {

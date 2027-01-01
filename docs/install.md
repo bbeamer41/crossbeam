@@ -1,6 +1,6 @@
 # Install
 
-This page puts Crossbeam on a Debian, Ubuntu, or 64-bit Raspberry Pi OS computer and opens the panel. After you sign in, [start.md](start.md) is the next hour: save your callsign and write one bulletin. The radio can wait. That hour is [graywolf.md](graywolf.md).
+This page puts Crossbeam on a Debian, Ubuntu, or 64-bit Raspberry Pi OS computer and opens the panel. After you sign in, [start.md](start.md) is the next hour: save your callsign and write one bulletin. The pages after that are [panel.md](panel.md). The radio can wait. That hour is [radio.md](radio.md). The same modem setup by hand is [graywolf.md](graywolf.md).
 
 The package installs Crossbeam and Graywolf. Graywolf is the modem. Its service is enabled and stays stopped until you start it, and it has no radio channel yet, so it does not key a transmitter. Crossbeam's own service stays off until you start it. The first page in the browser sets the password. The package does not change any other packet service on the machine.
 
@@ -150,7 +150,7 @@ sudo systemctl restart crossbeam
 crossbeam connect W1AW-1 --socket /run/crossbeam/terminal.sock
 ```
 
-`?` lists the commands. `LIST` lists the bulletins. `READ` and a number reads one. `BYE` disconnects. The panel Prompt page runs those same commands on this computer. The terminal socket is mode `0660`, next to the admin socket, so a user in the `crossbeam` group can connect without reading the state directory.
+`?` lists the commands, including `SP`, `LM`, `RM`, `KM`, and `HEARD`. `LIST` lists the bulletins. `READ` and a number reads one. `BYE` disconnects. The panel Prompt page runs those same commands on this computer. The terminal socket is mode `0660`, next to the admin socket, so a user in the `crossbeam` group can connect without reading the state directory.
 
 ## Radio
 

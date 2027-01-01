@@ -1,5 +1,7 @@
 # NET/ROM routing
 
+NET/ROM is frozen until after 1.0. It gets no new work for now, it may change, and it is not part of the 1.0 focus.
+
 Use this when a station you want is not listed on this node, and a neighbor you do list already knows a way there. `crossbeam connect` then follows that route.
 
 A listed neighbor is also a NET/ROM neighbor. This node learns routes from the node broadcasts those neighbors send. The frames ride on the AX/UDP link in [link.md](link.md). A radio connection is plain AX.25 and does not carry these routes. See [radio.md](radio.md). Routing has no setting of its own. The neighbor list is `link.peers`.

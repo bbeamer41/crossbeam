@@ -4,15 +4,16 @@ Crossbeam is a bulletin board for an amateur radio station, by K5LEB. You write 
 
 A Technician license is enough to begin. You can have a working board on this computer before a radio is plugged in.
 
-This is not the Rust library of the same name. The license is GPL-3.0-or-later. See `LICENSE`. Changes are listed in `CHANGELOG.md`. This page describes version 0.12.1.
+This is not the Rust library of the same name. The license is GPL-3.0-or-later. See `LICENSE`. Changes are listed in `CHANGELOG.md`. This page describes version 0.13.1.
 
 ## Start here
 
 1. [Install Crossbeam](docs/install.md) and open the panel.
 2. [Save your callsign and write one bulletin](docs/start.md).
-3. [Turn the radio on](docs/radio.md) when you are ready. The panel wizard sets Graywolf at 1200 baud after you confirm each step.
+3. [Use the panel](docs/panel.md): Bulletins, Compose, Mail, Prompt, Heard, and Connect.
+4. [Turn the radio on](docs/radio.md) when you are ready. The panel wizard sets Graywolf at 1200 baud after you confirm each step. The frequency box is separate, under Radio dial on Settings.
 
-A station that connects types `?`, then `LIST`, then `READ 1`, then `BYE`. Prompt in the panel runs those same words on this computer.
+A station that connects types `?`, then `LIST`, then `READ 1`, then `BYE`. `?` also lists `SP`, `LM`, `RM`, `KM`, and `HEARD`. Prompt in the panel runs those same words on this computer.
 
 Examples in these pages use `N0CALL` as a placeholder. Type the callsign on your license.
 
@@ -43,7 +44,7 @@ sudo systemctl enable --now crossbeam
 
 [https://127.0.0.1:8443](https://127.0.0.1:8443)
 
-The certificate is self-signed, so the browser warns once. The first page sets the sysop password. From another computer on the same network, use `https://` and this computer's address, with port 8443.
+The certificate is self-signed, so the browser warns once. The first page sets the sysop password. From another computer on the same network, use `https://` and this computer's address, with port 8443. A browser on another computer first asks for a one-time setup code. Find it in the service log on the Crossbeam computer (`sudo journalctl -u crossbeam -b`, on the line that starts with `setup code`) or run `crossbeam status --socket /run/crossbeam/crossbeam.sock` there.
 
 When another program is already using port 8443, Crossbeam exits and the panel stays closed. The service tries again every 2 seconds. The log says `listen tcp 0.0.0.0:8443: bind: address already in use`. Stop the service, save a free port, and start it again:
 
@@ -76,6 +77,7 @@ The packet link, NET/ROM, NomadNet, MeshCore, and the assistant stay off while t
 | When you want it | Where to read |
 | --- | --- |
 | The panel, the password, and the first commands | [docs/install.md](docs/install.md), [docs/start.md](docs/start.md) |
+| Bulletins, mail, Prompt, Heard, and Connect | [docs/panel.md](docs/panel.md) |
 | The radio wizard, then Graywolf on 1200 baud | [docs/radio.md](docs/radio.md), then [docs/graywolf.md](docs/graywolf.md) |
 | A direct connection to one other node | [docs/link.md](docs/link.md) |
 | Callers who use a telnet program | [docs/peers.md](docs/peers.md) |
@@ -83,6 +85,7 @@ The packet link, NET/ROM, NomadNet, MeshCore, and the assistant stay off while t
 | A route through a neighbor station | [docs/netrom.md](docs/netrom.md) |
 | The same bulletin as a NomadNet page | [docs/pages.md](docs/pages.md) |
 | A MeshCore radio that answers LIST and READ | [docs/meshcore.md](docs/meshcore.md) |
+| A pinned MeshCore or Reticulum user posting through this station | [docs/identity.md](docs/identity.md) |
 | An AI assistant on the station prompt | [docs/ai.md](docs/ai.md) |
 | Every setting, with its explanation | [docs/settings.md](docs/settings.md) |
 
@@ -109,14 +112,20 @@ Compose shows the packet bulletin and the NomadNet page for one article before y
 | Article store | One copy of each note. The format is [docs/article.md](docs/article.md). |
 | AX/UDP link | `crossbeam connect` reaches another node's prompt. Port 10093 is the usual choice. A listed station is dialed directly. |
 | Telnet | A station in `telnet.peers` is dialed over telnet. |
-| NET/ROM | A station a listed neighbor has announced is reached across more than one hop. |
-| KISS radio | When `kiss.tnc` is set, a station with no listing and no route is dialed at 1200 baud. |
+| NET/ROM | A station a listed neighbor has announced is reached across more than one hop. Frozen until after 1.0. |
+| KISS radio | When `kiss.tnc` is set, a station with no listing and no route is dialed at 1200 baud. The panel Connect page uses the radio even when the callsign is also listed another way. |
 | FBB bulletins | `crossbeam bulletin send` publishes stored articles and takes the peer's bulletins. It uses FBB TCP when the station is in `fbb.peers` and not in `link.peers`. |
 | NomadNet pages | `crossbeam page publish` writes each article into a pages directory. `crossbeam page ingest` reads a page back. The article stays in the store when that directory is unavailable. |
 | MeshCore | When `mesh.device` is set, a companion radio announces the station callsign. A MeshCore user messages it like any other contact. `LIST` and `READ` use the same store. |
-| AI assistant | When `ai.enabled` is on, a caller types `AI` at the prompt and chats with a model on your own network. MeshCore and Reticulum can reach it after you approve each sender. |
-| MCP | `crossbeam mcp` serves the store over standard input and output. It can preview an article and report the panel address. It does not open a network port. |
+| AI assistant | When `ai.enabled` is on, a caller types `AI` at the prompt and chats with a model on your own network. MeshCore and Reticulum can reach it after you approve each sender. Frozen until after 1.0. |
+| MCP | `crossbeam mcp` serves the store over standard input and output. It can preview an article and report the panel address. It does not open a network port. Its write tools are on by default and are frozen until after 1.0. |
 | Radio dial | The settings page can choose a plugged-in radio and set its frequency and mode. Hamlib does that. Graywolf still sends the audio and keys the transmitter. |
+| Personal mail | `SP` sends one line to a callsign. `LM`, `RM`, and `KM` list, read, and delete that caller's mail. It is not a bulletin. |
+| Heard | Callsigns the radio path decoded, on `HEARD` and the Heard page. Choosing one fills Connect and does not key the radio. |
+| One digipeater | Connect can name one station in Via. An empty Via is a direct call. This station does not digipeat. |
+| Age review | Bulletins older than a number of days. Nothing is deleted until checked rows are deleted. |
+| Who is connected | Bulletins and Connect show the callsign, `radio`, `telnet`, or `AX/UDP`, and since when. |
+| Identities | A MeshCore or Reticulum user pins a callsign with `CALL`. A pinned `SEND` is stored as this station's callsign, with an attribution line. |
 
 Crossbeam does not modulate audio, and it does not start NomadNet. The radio wizard starts Graywolf only after you confirm that step. The package installs Graywolf beside it and leaves that service stopped until then. The FCC license lookup is advisory: it is logged and never keeps the radio off the air. 9600 baud is not a supported mode. The package installs `/usr/bin/crossbeam` and does not enable the Crossbeam service.
 

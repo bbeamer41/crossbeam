@@ -52,6 +52,127 @@ func TestContactListAndRead(t *testing.T) {
 	}
 }
 
+func TestListOmitsPersonalMail(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	ctx := context.Background()
+	if _, err := st.SaveArticle(ctx, store.ArticleIn{
+		Title:   "Net night notes",
+		Author:  "K5LEB",
+		Body:    "The Denton net meets on Thursday.",
+		Created: "2026-11-09T18:04:05Z",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const secret = "private mailbox line"
+	if _, err := st.AddMail(ctx, "W1AW", "K5LEB", secret, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	host, radio := net.Pipe()
+	runCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	scriptErr := make(chan error, 1)
+	go func() {
+		defer radio.Close()
+		scriptErr <- mailScript(radio, secret)
+	}()
+	err = Session(runCtx, host, st, "K5LEB", nil)
+	_ = host.Close()
+	if serr := <-scriptErr; serr != nil {
+		t.Fatal(serr)
+	}
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrClosedPipe) && !errors.Is(err, net.ErrClosed) {
+		t.Fatal(err)
+	}
+	mail, err := st.ListMail(ctx, "")
+	if err != nil || len(mail) != 1 || mail[0].Body != secret {
+		t.Fatalf("mail %+v %v", mail, err)
+	}
+	articles, err := st.AllArticles(ctx)
+	if err != nil || len(articles) != 1 || strings.Contains(articles[0].Article.Body, secret) {
+		t.Fatalf("articles %+v %v", articles, err)
+	}
+}
+
+func mailScript(rw io.ReadWriter, secret string) error {
+	if err := setupRadio(rw, "K5LEB"); err != nil {
+		return err
+	}
+	if _, err := expectCmd(rw, cmdSyncMessage); err != nil {
+		return err
+	}
+	channel := []byte{respChannelMsg, 0, 0, 0, 1, 0, 0, 0, 'L', 'I', 'S', 'T'}
+	if err := writeFrame(rw, markFromRadio, channel); err != nil {
+		return err
+	}
+	if _, err := expectCmd(rw, cmdSyncMessage); err != nil {
+		return fmt.Errorf("channel was not ignored: %w", err)
+	}
+	prefix := []byte{1, 2, 3, 4, 5, 6}
+	checks := []struct {
+		cmd  string
+		when uint32
+		want string
+	}{
+		{"LIST", 11, "Net night notes"},
+		{"READ 1", 12, "Title: Net night notes"},
+		{"LM", 13, "Send LIST for bulletins"},
+		{"RM 1", 14, "Send LIST for bulletins"},
+		{"SP K5LEB " + secret, 15, "Send LIST for bulletins"},
+	}
+	for i, check := range checks {
+		if err := writeFrame(rw, markFromRadio, contactFrame(prefix, check.cmd, 0, check.when)); err != nil {
+			return err
+		}
+		got, err := collectReply(rw, prefix)
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(got, check.want) || strings.Contains(got, secret) || strings.Contains(got, "Message stored") {
+			return fmt.Errorf("%s reply %q", check.cmd, got)
+		}
+		// After a contact reply, drain asks for the next message.
+		// The next command has to wait for that sync.
+		if i+1 < len(checks) {
+			if _, err := expectCmd(rw, cmdSyncMessage); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func collectReply(rw io.ReadWriter, prefix []byte) (string, error) {
+	var got strings.Builder
+	n, total := 1, 1
+	for {
+		sent, err := expectCmd(rw, cmdSendText)
+		if err != nil {
+			return "", err
+		}
+		if len(sent) < 13 || !bytes.Equal(sent[7:13], prefix) {
+			return "", fmt.Errorf("send prefix %x", sent)
+		}
+		text := string(sent[13:])
+		got.WriteString(text)
+		if i, t, ok := chunkMark(text); ok {
+			n, total = i, t
+		} else if total > 1 {
+			return "", fmt.Errorf("chunk mark %q", text)
+		}
+		if err := writeFrame(rw, markFromRadio, []byte{respMsgSent, 0}); err != nil {
+			return "", err
+		}
+		if n >= total {
+			break
+		}
+	}
+	return got.String(), nil
+}
+
 func radioScript(rw io.ReadWriter) error {
 	if err := setupRadio(rw, "K5LEB"); err != nil {
 		return err
@@ -110,14 +231,7 @@ func radioScript(rw io.ReadWriter) error {
 	if err := writeFrame(rw, markFromRadio, contactFrame(prefix, "?", 0, 13)); err != nil {
 		return err
 	}
-	sent, err = expectCmd(rw, cmdSendText)
-	if err != nil {
-		return err
-	}
-	if err := checkText(sent, prefix, "LIST"); err != nil {
-		return err
-	}
-	if err := writeFrame(rw, markFromRadio, []byte{respMsgSent, 0}); err != nil {
+	if err := ackReply(rw, prefix, "LIST"); err != nil {
 		return err
 	}
 	// BYE's reply is the word Bye. A second BYE is still a command.
@@ -364,14 +478,7 @@ func greetingScript(rw io.ReadWriter) error {
 	if err := writeFrame(rw, markFromRadio, contactFrame(prefix, "help", 0, 41)); err != nil {
 		return err
 	}
-	sent, err = expectCmd(rw, cmdSendText)
-	if err != nil {
-		return err
-	}
-	if err := checkText(sent, prefix, "This list"); err != nil {
-		return err
-	}
-	if err := writeFrame(rw, markFromRadio, []byte{respMsgSent, 0}); err != nil {
+	if err := ackReply(rw, prefix, "This list"); err != nil {
 		return err
 	}
 	if err := writeFrame(rw, markFromRadio, contactFrame(prefix, "LIST", 0, 42)); err != nil {
@@ -629,6 +736,52 @@ func expectCmd(r io.Reader, code byte) ([]byte, error) {
 		return frame, fmt.Errorf("command %d, got %x", code, frame)
 	}
 	return frame, nil
+}
+
+// ackReply reads every part of one MeshCore reply and acks each part
+// before it returns. Help can be more than one part. The next command
+// is written only after this returns, so both sides of the pipe are
+// not writing at once.
+func ackReply(rw io.ReadWriter, prefix []byte, want string) error {
+	var got strings.Builder
+	n, total := 1, 1
+	for {
+		sent, err := expectCmd(rw, cmdSendText)
+		if err != nil {
+			return err
+		}
+		if len(sent) < 13 || !bytes.Equal(sent[7:13], prefix) {
+			return fmt.Errorf("send prefix %x", sent)
+		}
+		text := string(sent[13:])
+		if len(text) > maxTextBytes || utf8.RuneCountInString(text) > maxTextRunes {
+			return fmt.Errorf("text is %d bytes", len(text))
+		}
+		got.WriteString(text)
+		if i, t, ok := chunkMark(text); ok {
+			n, total = i, t
+		} else if total > 1 {
+			return fmt.Errorf("chunk mark %q", text)
+		}
+		if err := writeFrame(rw, markFromRadio, []byte{respMsgSent, 0}); err != nil {
+			return err
+		}
+		if n >= total {
+			break
+		}
+	}
+	if want != "" && !strings.Contains(got.String(), want) {
+		return fmt.Errorf("text %q", got.String())
+	}
+	return nil
+}
+
+func chunkMark(text string) (n, total int, ok bool) {
+	var i, t int
+	if _, err := fmt.Sscanf(text, "[%d/%d]", &i, &t); err != nil || i < 1 || t < 1 {
+		return 0, 0, false
+	}
+	return i, t, true
 }
 
 func checkText(frame, prefix []byte, want string) error {

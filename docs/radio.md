@@ -1,6 +1,6 @@
 # KISS radio
 
-After the callsign is saved and one bulletin is on the board, the panel offers the radio wizard. Open Radio. Each step says what will change. Nothing is written until you confirm that step. Cancel and back write nothing. If you go back, choose another path, or choose Detect again and confirm a Graywolf step a second time, that step is not sent to Graywolf again, so the sound devices and the channel are not added twice. On the password step, leave both boxes empty to keep the password already set. This memory lasts until Crossbeam restarts. The full settings page stays available. A station with no radio can stop after the first hour.
+After the callsign is saved and one bulletin is on the board, the panel offers the radio wizard. Open Radio. Each step says what will change. Nothing is written until you confirm that step. Cancel and back write nothing. If you go back, choose another path, or choose Detect again and confirm a Graywolf step a second time, that step is not sent to Graywolf again, so the sound devices and the channel are not added twice. On the password step, leave both boxes empty to keep the password already set. After Crossbeam restarts, the wizard reads the sound devices, the channel, PTT, and the KISS listen Graywolf already has, and it does not add them again. The password is not saved in Crossbeam, so that step asks again. The full settings page stays available. A station with no radio can stop after the first hour.
 
 The wizard tells three kinds of hardware apart and says which one it found. You can choose a different path.
 
@@ -87,6 +87,12 @@ KISS timing bytes are sent first, so a hardware TNC still gets its parameters. T
 4. Otherwise, when `kiss.tnc` is set, the callsign is dialed on the radio. It does not have to be in `link.peers`. The FCC lookup for it is advisory and is logged.
 5. Otherwise the command reports that the callsign is not listed.
 
+The panel Connect page calls one station this radio can hear. It always uses the radio, even when that callsign is also in `link.peers`, `telnet.peers`, or a NET/ROM route. `crossbeam connect` is still the command that tries the other paths first, and that command does not take a digipeater.
+
+Leave Via empty for a direct call. The frame then has no digipeater. One digipeater callsign is optional. An empty or invalid destination or Via is refused before any dial. This station does not digipeat, and Graywolf's digipeater and iGate stay off. Recent calls store the destination callsign only, not the path. The page still says the call keys the radio.
+
+Heard, next to Connect, lists callsigns the radio path has decoded. Choosing one fills the callsign box and does not dial. While a session is up, Bulletins and Connect show the callsign, `radio`, and the time it started. Opening another page does not disconnect it. A second radio call is refused while one is already up.
+
 `crossbeam bulletin send` uses a listed AX/UDP station, or else an `fbb.peers` station. It does not use telnet, the radio, or a NET/ROM circuit. NET/ROM broadcasts stay on AX/UDP.
 
 When the TNC is down, or a write to it fails, Crossbeam closes that TCP connection and dials again. An AX.25 session retries its own frames across that gap.
@@ -104,7 +110,11 @@ crossbeam settings set kiss.tnc 127.0.0.1:8001 --state /var/lib/crossbeam
 
 Hamlib chooses the radio and sets the frequency and mode. Crossbeam starts `rigctld` for the saved radio. It is not a second service to edit. CAT PTT stays off, so Graywolf still keys the transmitter. A radio that is already on the packet frequency still only needs `kiss.tnc`.
 
-Leave `radio.model` empty to leave the radio alone. Choose the model, the USB port under `/dev/serial/by-id`, the frequency in MHz, and the mode, then save. FM is the packet choice. An unplugged radio is reported on the settings page and does not stop the node.
+Leave `radio.model` empty to leave the radio alone. The settings page shows that choice as Off. Choose the model, the USB port under `/dev/serial/by-id`, the frequency in MHz, and the mode, then save. FM is the packet choice. An empty mode is stored as FM. The other accepted modes are USB, LSB, and AM. Anything else is refused with `radio.mode must be FM, USB, LSB, or AM`.
+
+A model without a USB port is refused with `radio.device is required when radio.model is set`. A model without a frequency is refused with `radio.frequency is required when radio.model is set`. The saved settings stay as they were. The page lists only USB serial ports that have a `/dev/serial/by-id` name, plus a port you already saved. A computer with no such port offers None until you set the port with `crossbeam settings set radio.device`.
+
+Hamlib is asked for that frequency in hertz and that mode. A frequency the radio rejects is reported as `the radio rejected the frequency`, on the settings page and in the log, and the node keeps running. An unplugged radio, or a port that does not open, is reported as `the radio did not open` or `radio unplugged`. That report does not stop the node. Saving these four settings does not rebind the modem. `kiss.tnc` still waits for the next start of `crossbeam serve`.
 
 The package depends on `libhamlib-utils`. The service user is in the `dialout` group, which applies the next time the service starts. The service can open USB serial ports (`ttyUSB` and `ttyACM`). Disks and other hardware stay closed.
 

@@ -30,7 +30,9 @@ The article is the center. The canonical fields and the two renderings are speci
 
 ## Status
 
-Goals 1-8 and 10 are in this tree. Goal 9 waits. BPQ chat linking and a Winlink RMS gateway stay deferred. The radio hour is a confirm-gated wizard in the panel. It tells a USB radio, an external sound interface, and a hardware KISS TNC apart, and it applies each change only after the operator confirms it. The work stays on the BBS and the Reticulum bridge. A MeshCore companion radio lists and reads the same articles. The station announces its callsign, and a MeshCore user messages it like any other contact. `LIST` and `READ` are on the station prompt and in a direct message to that radio. An empty `mesh.device` leaves the radio off. Sending a bulletin onto the mesh waits. A packet-radio transmission is sent only when the FCC lists the station as an active amateur license. That check runs again for each radio session.
+Version 0.13.1 is the current package. The operator guides are [README.md](README.md), [panel.md](panel.md), [radio.md](radio.md), and [identity.md](identity.md). Heard records a callsign the running server decoded. The radio dial starts hamlib with CAT PTT off. Sending a bulletin onto MeshCore still waits.
+
+Goals 1-8 and 10 are in this tree. Goal 9 waits. BPQ chat linking and a Winlink RMS gateway stay deferred. The radio hour is a confirm-gated wizard in the panel. It tells a USB radio, an external sound interface, and a hardware KISS TNC apart, and it applies each change only after the operator confirms it. The work stays on the BBS and the Reticulum bridge. A MeshCore companion radio lists and reads the same articles. The station announces its callsign, and a MeshCore user messages it like any other contact. `LIST` and `READ` are on the station prompt and in a direct message to that radio. An empty `mesh.device` leaves the radio off. Sending a bulletin onto the mesh waits. The FCC lookup is advisory. A failed lookup, or a call the FCC does not list as an active amateur license, never keeps the radio off. The lookup runs again for each radio session and is written to the log.
 
 ## Goals
 

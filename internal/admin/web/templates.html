@@ -7,7 +7,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} — {{.Station}}</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/app.css">
 </head>
@@ -16,9 +15,8 @@
 <header class="site">
 <div class="wrap header-inner">
 <a class="brand" href="/">
-<img class="brand-mark" src="/mark.svg" width="152" height="148" alt="">
 <span class="brand-lockup">
-<span class="brand-full">{{if .Callsign}}{{.Callsign}}{{else}}Texas Packet Radio Society{{end}}</span>
+<span class="brand-full">{{if .Callsign}}{{.Callsign}}{{else}}Crossbeam{{end}}</span>
 <span class="brand-station">{{.Station}}</span>
 </span>
 </a>
@@ -31,6 +29,8 @@
 <li><a href="/compose"{{if eq .Kind "compose"}} aria-current="page"{{end}}>Compose</a></li>
 <li><a href="/bulletins"{{if or (eq .Kind "articles") (eq .Kind "bulletin")}} aria-current="page"{{end}}>Bulletins</a></li>
 <li><a href="/prompt"{{if eq .Kind "prompt"}} aria-current="page"{{end}}>Prompt</a></li>
+<li><a href="/mail"{{if eq .Kind "mail"}} aria-current="page"{{end}}>Mail</a></li>
+{{if .Callsign}}<li><a href="/heard"{{if eq .Kind "heard"}} aria-current="page"{{end}}>Heard</a></li><li><a href="/connect"{{if eq .Kind "connect"}} aria-current="page"{{end}}>Connect</a></li>{{end}}
 <li>
 <form method="post" action="/logout">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -287,6 +287,7 @@
 {{end}}
 {{if eq .Kind "articles"}}
 <h1>Bulletins</h1>
+{{range .Sessions}}<p class="connected">{{.}}</p>{{end}}
 {{if .Starting}}
 <section class="start">
 <h2>Start here</h2>
@@ -326,10 +327,31 @@
 <li class="empty-board">No bulletins yet.</li>
 {{end}}
 </ul>
+<h2>Older than</h2>
+<form method="get" action="/bulletins">
+<label for="older-days">Days</label>
+<input id="older-days" name="older" type="number" min="1" inputmode="numeric"{{if .OlderDays}} value="{{.OlderDays}}"{{end}}>
+<button type="submit">Show</button>
+</form>
+{{if .OlderDays}}
+<form method="post" action="/bulletins">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="op" value="delete">
+<input type="hidden" name="older" value="{{.OlderDays}}">
+<ul class="older-list">
+{{range .Older}}
+<li><label><input type="checkbox" name="id" value="{{.RowID}}"> {{.Author}} {{.Title}} <time datetime="{{.Created}}">{{.When}}</time></label></li>
+{{else}}
+<li>No bulletins that old.</li>
+{{end}}
+</ul>
+<button type="submit">Delete</button>
+</form>
+{{end}}
 {{end}}
 {{if eq .Kind "prompt"}}
 <h1>Prompt</h1>
-<p class="lede">This is the prompt a connected station sees. The words are ?, LIST, READ, and BYE. It stays on this computer.</p>
+<p class="lede">This is the prompt a connected station sees. The words are ?, LIST, READ, SP, LM, RM, KM, HEARD, and BYE. It stays on this computer.</p>
 <section class="prompt-screen">
 <pre>{{.Transcript}}</pre>
 </section>
@@ -347,6 +369,106 @@
 </div>
 </form>
 {{end}}
+{{end}}
+{{if eq .Kind "connect"}}
+<h1>Connect</h1>
+{{range .Sessions}}<p class="connected">{{.}}</p>{{end}}
+{{if not .Callsign}}
+<p class="lede">Save your callsign first. Nothing is sent on the radio until then.</p>
+{{else if .ConnectLive}}
+<p class="lede">{{if eq .ConnectPhase "calling"}}Calling {{.ConnectCall}} on the radio.{{else}}Connected to {{.ConnectCall}} on the radio.{{end}}</p>
+<p class="help">This keys the radio on the packet frequency already set.</p>
+{{if .ConnectFreqSet}}<p>The packet frequency already set is {{.ConnectFreq}} MHz.</p>{{else}}<p>The radio stays on its current dial.</p>{{end}}
+<p class="help">The other station understands ?, LIST, READ, and BYE.</p>
+<section class="prompt-screen" id="connect-screen" data-phase="{{.ConnectPhase}}">
+<pre id="connect-text">{{.Transcript}}</pre>
+</section>
+{{if eq .ConnectPhase "calling"}}
+<form method="post" action="/connect">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="op" value="stop">
+<button type="submit">Stop</button>
+</form>
+{{else}}
+<form method="post" action="/connect">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="op" value="send">
+<label for="connect-line">Command</label>
+<div class="prompt-line">
+<input id="connect-line" name="line" type="text" maxlength="236" autocomplete="off">
+<button type="submit">Send</button>
+</div>
+</form>
+<form method="post" action="/connect">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="op" value="disconnect">
+<button type="submit">Disconnect</button>
+</form>
+{{end}}
+<script src="/app.js"></script>
+{{else if not .ConnectReady}}
+<p class="lede">The radio is not on yet. <a href="/radio">Open the radio wizard</a>.</p>
+{{else}}
+<p class="lede">Connect keys the radio on the packet frequency already set.</p>
+{{if .ConnectFreqSet}}<p>The packet frequency already set is {{.ConnectFreq}} MHz.</p>{{else}}<p>The radio stays on its current dial.</p>{{end}}
+<p class="help">The other station understands ?, LIST, READ, and BYE.</p>
+<form method="post" action="/connect">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="op" value="connect">
+<label for="connect-call">Callsign</label>
+<input id="connect-call" name="call" type="text" maxlength="9" autocomplete="off" spellcheck="false" value="{{.ConnectFill}}">
+<label for="connect-via">Via</label>
+<input id="connect-via" name="via" type="text" maxlength="9" autocomplete="off" spellcheck="false">
+<p class="help">Leave Via empty for a direct call. One digipeater callsign is optional.</p>
+<button type="submit">Connect</button>
+</form>
+{{if .Recent}}
+<h2>Recent</h2>
+<ul class="recent-calls">
+{{range .Recent}}
+<li>
+<form method="post" action="/connect">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="op" value="connect">
+<input type="hidden" name="call" value="{{.}}">
+<button type="submit">{{.}}</button>
+</form>
+</li>
+{{end}}
+</ul>
+{{end}}
+{{if .Transcript}}
+<section class="prompt-screen">
+<pre>{{.Transcript}}</pre>
+</section>
+{{end}}
+{{end}}
+{{end}}
+{{if eq .Kind "mail"}}
+<h1>Mail</h1>
+<p class="lede">Packet is not private. Anyone monitoring the frequency can read it as it is sent.</p>
+<ul class="board">
+{{range .Mail}}
+<li>
+<span class="card-author">{{.From}} to {{.To}}</span>
+<span class="card-title">{{.Body}}</span>
+<span class="card-meta"><time>{{.When}}</time></span>
+</li>
+{{else}}
+<li class="empty-board">No mail yet.</li>
+{{end}}
+</ul>
+{{end}}
+{{if eq .Kind "heard"}}
+<h1>Heard</h1>
+<p class="lede">These stations were heard on the radio. Choosing one fills Connect and does not key the radio.</p>
+<ul class="board">
+{{range .Heard}}
+<li><a href="/connect?call={{.Call}}">{{.Call}}</a> <time>{{.When}}</time></li>
+{{else}}
+<li class="empty-board">No stations heard.</li>
+{{end}}
+</ul>
 {{end}}
 {{if eq .Kind "bulletin"}}
 <p class="toolbar"><a href="/bulletins">All bulletins</a></p>
@@ -424,7 +546,6 @@
 </main>
 <footer>
 <div class="wrap">
-<p>Presented by Texas Packet Radio Society</p>
 <p>Crossbeam {{.Version}}</p>
 </div>
 </footer>

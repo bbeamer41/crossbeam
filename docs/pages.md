@@ -19,7 +19,7 @@ crossbeam page publish --state /var/lib/crossbeam
 crossbeam page ingest --state /var/lib/crossbeam
 ```
 
-Publish writes every stored article. Ingest reads the top of the pages directory. A file in a subdirectory stays where it is.
+Publish writes every stored article. Personal mail is not an article, so it is not written out as a page. Ingest reads the top of the pages directory. A file in a subdirectory stays where it is.
 
 Publish prints `wrote N`. Ingest prints `read N`. When some pages cannot be written or imported, the count of those pages is printed on standard error and the command exits 1. A file that is not a Crossbeam page is skipped, and the command still exits 0 when nothing else failed.
 

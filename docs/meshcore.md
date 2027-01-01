@@ -35,7 +35,7 @@ BYE
 Bye
 ```
 
-`LIST` prints the store, newest first. The number is the row id. `READ` and that number print the packet bulletin. `?` lists the commands. `BYE` ends the reply. A message on a channel is ignored, and Crossbeam does not post a bulletin body on a channel.
+`LIST` prints the store, newest first. The number is the row id. `READ` and that number print the packet bulletin. `?` lists the commands. `BYE` ends the reply. Personal mail is not a bulletin, so `LIST` does not show it and a MeshCore message cannot read it or store a new one. `LM`, `RM`, and `SP` are not mailbox commands on this path. They get the same short greeting as any other sentence: send `LIST` for bulletins, `READ` and a number to open one, or `?` for commands. A message on a channel is ignored, even when the text is `LIST`, and Crossbeam does not post a bulletin body on a channel.
 
 A reply longer than 133 characters is split, and each piece starts with a mark such as `[1/3]`. At most 16 pieces are sent. The last piece says the rest of the bulletin is on the packet board. The article in the store is unchanged.
 

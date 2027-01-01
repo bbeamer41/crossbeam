@@ -95,6 +95,7 @@ type event struct {
 	kind    int
 	frame   Frame
 	remote  Address
+	via     Address
 	result  chan dialResult
 	stream  *Stream
 	done    chan struct{}
@@ -124,6 +125,7 @@ type slot struct {
 
 type conn struct {
 	remote    Address
+	via       Address
 	phase     phase
 	vs        int
 	vr        int
@@ -214,12 +216,22 @@ func (s *Switch) Inject(frame Frame) {
 
 // Dial opens a connection. The remote station must already be routable by Send.
 func (s *Switch) Dial(ctx context.Context, remote Address) (*Stream, error) {
+	return s.dial(ctx, remote, Address{})
+}
+
+// DialVia opens a connection through one digipeater. An empty via is the
+// same direct call as Dial. The digipeater is sent with the repeated bit clear.
+func (s *Switch) DialVia(ctx context.Context, remote, via Address) (*Stream, error) {
+	return s.dial(ctx, remote, via)
+}
+
+func (s *Switch) dial(ctx context.Context, remote, via Address) (*Stream, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	res := make(chan dialResult, 1)
 	select {
-	case s.events <- event{kind: evDial, remote: remote, result: res}:
+	case s.events <- event{kind: evDial, remote: remote, via: via, result: res}:
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	case <-s.quit:
@@ -430,7 +442,7 @@ func (s *Switch) handle(ev event) {
 	case evFrame:
 		s.onFrame(ev.frame)
 	case evDial:
-		s.onDial(ev.remote, ev.result)
+		s.onDial(ev.remote, ev.via, ev.result)
 	case evClose:
 		s.onClose(ev.stream, ev.done)
 	case evAbort:
@@ -488,7 +500,7 @@ func (s *Switch) enqueueNetrom(remote Address, info []byte) error {
 	return nil
 }
 
-func (s *Switch) onDial(remote Address, result chan dialResult) {
+func (s *Switch) onDial(remote, via Address, result chan dialResult) {
 	if remote.Equal(s.local) {
 		result <- dialResult{err: errors.New("cannot connect to this station")}
 		return
@@ -502,6 +514,7 @@ func (s *Switch) onDial(remote Address, result chan dialResult) {
 		return
 	}
 	c := s.newConn(remote)
+	c.via = via
 	c.phase = phaseSetup
 	c.waiter = result
 	s.conns[remote.String()] = c
@@ -563,7 +576,7 @@ func (s *Switch) onClose(st *Stream, done chan struct{}) {
 }
 
 func (s *Switch) onFrame(f Frame) {
-	if !f.Dest.Equal(s.local) || f.Src.Equal(s.local) || len(f.Digis) > 0 || IsUI(f.Control) {
+	if !f.Dest.Equal(s.local) || f.Src.Equal(s.local) || !AcceptRepeated(&f) || IsUI(f.Control) {
 		return
 	}
 	c := s.conns[f.Src.String()]
@@ -972,6 +985,7 @@ func (s *Switch) sendI(c *conn, ns int) {
 	s.emit(c.remote, Frame{
 		Dest:    c.remote,
 		Src:     s.local,
+		Digis:   viaDigi(c.via),
 		Command: true,
 		Control: IControl(ns, c.vr, false),
 		PID:     c.sent[ns].pid,
@@ -983,6 +997,7 @@ func (s *Switch) sendS(c *conn, base byte, command, pf bool) {
 	s.emit(c.remote, Frame{
 		Dest:    c.remote,
 		Src:     s.local,
+		Digis:   viaDigi(c.via),
 		Command: command,
 		Control: SControl(base, c.vr, pf),
 	})
@@ -993,12 +1008,25 @@ func (s *Switch) sendU(remote Address, base byte, command, pf bool) {
 	if pf {
 		control |= 0x10
 	}
+	via := Address{}
+	if c := s.conns[remote.String()]; c != nil {
+		via = c.via
+	}
 	s.emit(remote, Frame{
 		Dest:    remote,
 		Src:     s.local,
+		Digis:   viaDigi(via),
 		Command: command,
 		Control: control,
 	})
+}
+
+func viaDigi(via Address) []Address {
+	if via.Call == "" {
+		return nil
+	}
+	via.Repeated = false
+	return []Address{via}
 }
 
 func (s *Switch) emit(remote Address, f Frame) {

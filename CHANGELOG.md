@@ -3,6 +3,34 @@
 ## Unreleased
 
 - Until the sysop password is saved, the first-run password page opens without a code only from the same computer, over `127.0.0.1`, `::1`, or the local socket. From another computer it asks for a one-time setup code first. The code is printed in the service log when Crossbeam starts with no password saved, and `crossbeam status --socket` shows it while the service runs. The code stops working once a password is saved. Another computer without the code sees a page that says where to find it, and wrong codes from one address are slowed down after several tries.
+
+## 0.13.1 (2026-12-28)
+
+Heard and the radio dial each had one bug. The MeshCore direct `LIST` and `READ` path, and identities and relayed posts, already matched their docs.
+
+- A callsign decoded while `crossbeam serve` is running is listed on the Heard page and by `HEARD`. The server was starting the radio path without the article store, so that list stayed empty. The station's own callsign is still left off the list. `TestServeRecordsAHeardCallsign` keeps the running server on that rule.
+- The radio dial starts hamlib with CAT PTT off. Graywolf still keys the transmitter. An empty model still leaves the radio alone, and a frequency the radio rejects is still reported without stopping the node.
+
+## 0.13.0 (2026-12-28)
+
+Checked ten features that 0.12.3 already ships: the article store, sysop access, the bulletin board, the station prompt, the AX/UDP link, telnet, FBB bulletins, NomadNet pages, the radio path, and personal mail.
+
+- `docs/PLAN.md` said a packet-radio transmission is sent only when the FCC lists the station as an active amateur license. That sentence was already wrong. Since 0.11.0 the lookup is advisory. A failed lookup, or a call the FCC does not list, does not keep the radio off. The lookup still runs for each radio session and is written to the log. `TestPlanFCCLookupIsAdvisory` keeps the plan page on that rule.
+
+## 0.12.3 (2026-12-27)
+
+- The panel Connect page calls one station the radio can hear. It uses the radio even when that callsign is also listed for AX/UDP, telnet, or NET/ROM. `crossbeam connect` still tries those other paths first. Via can name one digipeater. An empty Via is a direct call, and the frame has no digipeater. An empty or invalid destination or Via is refused before the radio is keyed. This station does not digipeat. Recent calls store the destination callsign only. The page still says the call keys the radio.
+- Personal mail uses `SP`, `LM`, `RM`, and `KM`. `SP` and a callsign and the message send one line to that callsign. `LM` lists mail to or from the caller. `RM` reads one. `KM` deletes one the caller sent or received. `LIST` still lists only bulletins. Another caller's `LM` does not show that mail. A caller with unread mail sees `You have N messages.` The Mail page shows every message and says that packet is not private. Personal mail is not a bulletin, so it is not copied to NomadNet or MeshCore and bulletin send does not offer it.
+- While the radio path is up, Crossbeam remembers callsigns it actually heard, callsign and time only, at most the latest 40, and drops anything older than a day. `HEARD` and the Heard page show that list. Choosing a callsign fills the Connect box and does not key the radio.
+- Bulletins has an older-than list. It uses each bulletin's stored time. Nothing is deleted until the sysop checks rows and presses Delete. Personal mail is not on that list. There is no timer.
+- Bulletins and Connect show one line for a live session: the callsign, how it is connected (`radio`, `telnet`, or `AX/UDP`), and since when. An outbound Connect and an inbound caller use that same line. Opening Settings or another page does not disconnect the session.
+- The state database moves to schema version 3 for personal mail and the heard list. An older Crossbeam cannot open it afterwards.
+
+## 0.12.2 (2026-12-26)
+
+- After Crossbeam restarts, the radio wizard reads the sound devices, channel, PTT, and KISS listen Graywolf already has. Confirming those steps again does not add a second sound device, and the modem step does not post a second KISS listen.
+- The panel no longer shows Texas Packet Radio Society branding. Before a callsign is saved, the header says Crossbeam. The footer credit is gone, and the footer keeps only the Crossbeam version. The Texas outline logo in the header and the TPRS favicon are removed, so the panel has no logo or favicon now.
+- NET/ROM, the AI assistant, and the MCP write tools are marked frozen until after 1.0 in the docs, the README feature list, and the help beside the AI assistant setting. The MCP write tools stay on by default, and nothing they do changes.
 - The radio wizard no longer adds the Graywolf sound devices, the channel, PTT, or the KISS listen a second time when a step is confirmed again after Back, after choosing another path, or after Detect is chosen again. A sound device step that failed halfway adds only the missing half when it is confirmed again. On the password step, empty boxes keep the password already set in this panel session.
 - The README, the peer docs, and the help beside the three peer settings now say plainly that peer forwarding over the AX/UDP link, telnet, and FBB TCP trusts the peer's IP address and is meant for a trusted LAN or VPN only, not the open internet.
 

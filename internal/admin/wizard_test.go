@@ -26,12 +26,41 @@ import (
 	"github.com/bbeamer41/crossbeam/internal/wizard"
 )
 
+type gwAudio struct {
+	ID        uint32
+	Direction string
+	Path      string
+}
+
+type gwChannel struct {
+	ID      uint32
+	Input   uint32
+	Output  uint32
+	BitRate uint32
+}
+
+type gwPTT struct {
+	ChannelID uint32
+}
+
+type gwKiss struct {
+	ID      uint32
+	Type    string
+	TCPPort int
+	Channel uint32
+}
+
 type gwCapture struct {
-	mu    sync.Mutex
-	hits  []string
-	body  map[string][]byte
-	ptt   int
-	setup bool
+	mu        sync.Mutex
+	hits      []string
+	body      map[string][]byte
+	ptt       int
+	setup     bool
+	audios    []gwAudio
+	channels  []gwChannel
+	ptts      []gwPTT
+	kisses    []gwKiss
+	nextAudio uint32
 }
 
 func (g *gwCapture) record(method, path string, raw []byte) {
@@ -78,10 +107,23 @@ func (g *gwCapture) reqBody(key string) []byte {
 	return append([]byte(nil), g.body[key]...)
 }
 
+func (g *gwCapture) audioEnds() (in, out int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, dev := range g.audios {
+		switch dev.Direction {
+		case "input":
+			in++
+		case "output":
+			out++
+		}
+	}
+	return in, out
+}
+
 func newGraywolfFake(t *testing.T) (*httptest.Server, *gwCapture) {
 	t.Helper()
 	cap := &gwCapture{}
-	var audioID uint32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		cap.record(r.Method, r.URL.Path, raw)
@@ -103,12 +145,106 @@ func newGraywolfFake(t *testing.T) (*httptest.Server, *gwCapture) {
 		case "POST /api/auth/login":
 			http.SetCookie(w, &http.Cookie{Name: "graywolf_session", Value: "ok", Path: "/"})
 			w.WriteHeader(http.StatusOK)
+		case "GET /api/audio-devices":
+			cap.mu.Lock()
+			list := make([]map[string]any, 0, len(cap.audios))
+			for _, dev := range cap.audios {
+				list = append(list, map[string]any{
+					"id": dev.ID, "direction": dev.Direction, "device_path": dev.Path, "source_type": "soundcard",
+				})
+			}
+			cap.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(list)
 		case "POST /api/audio-devices":
-			audioID++
-			_ = json.NewEncoder(w).Encode(map[string]uint32{"id": audioID})
+			var req struct {
+				Direction string `json:"direction"`
+				Path      string `json:"device_path"`
+			}
+			_ = json.Unmarshal(raw, &req)
+			cap.mu.Lock()
+			cap.nextAudio++
+			id := cap.nextAudio
+			cap.audios = append(cap.audios, gwAudio{ID: id, Direction: req.Direction, Path: req.Path})
+			cap.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]uint32{"id": id})
+		case "GET /api/channels":
+			cap.mu.Lock()
+			list := make([]map[string]any, 0, len(cap.channels))
+			for _, ch := range cap.channels {
+				in := ch.Input
+				list = append(list, map[string]any{
+					"id": ch.ID, "input_device_id": in, "output_device_id": ch.Output,
+					"modem_type": "afsk", "bit_rate": ch.BitRate, "mode": "packet",
+				})
+			}
+			cap.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(list)
 		case "POST /api/channels":
-			_ = json.NewEncoder(w).Encode(map[string]uint32{"id": 7})
-		case "POST /api/ptt", "POST /api/kiss":
+			var req struct {
+				Input   *uint32 `json:"input_device_id"`
+				Output  uint32  `json:"output_device_id"`
+				BitRate uint32  `json:"bit_rate"`
+			}
+			_ = json.Unmarshal(raw, &req)
+			var in uint32
+			if req.Input != nil {
+				in = *req.Input
+			}
+			cap.mu.Lock()
+			id := uint32(7)
+			if n := len(cap.channels); n > 0 {
+				id = cap.channels[n-1].ID + 1
+			}
+			cap.channels = append(cap.channels, gwChannel{ID: id, Input: in, Output: req.Output, BitRate: req.BitRate})
+			cap.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]uint32{"id": id})
+		case "GET /api/ptt":
+			cap.mu.Lock()
+			list := make([]map[string]any, 0, len(cap.ptts))
+			for i, row := range cap.ptts {
+				list = append(list, map[string]any{"id": uint32(i + 1), "channel_id": row.ChannelID, "method": "vox"})
+			}
+			cap.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(list)
+		case "POST /api/ptt":
+			var req struct {
+				ChannelID uint32 `json:"channel_id"`
+			}
+			_ = json.Unmarshal(raw, &req)
+			cap.mu.Lock()
+			cap.ptts = append(cap.ptts, gwPTT{ChannelID: req.ChannelID})
+			cap.mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"id":1}`))
+		case "GET /api/kiss":
+			cap.mu.Lock()
+			list := make([]map[string]any, 0, len(cap.kisses))
+			for _, row := range cap.kisses {
+				list = append(list, map[string]any{
+					"id": row.ID, "type": row.Type, "tcp_port": row.TCPPort, "channel": row.Channel,
+					"mode": "modem", "local_only": true,
+				})
+			}
+			cap.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(list)
+		case "POST /api/kiss":
+			cap.mu.Lock()
+			dup := len(cap.kisses) > 0
+			cap.mu.Unlock()
+			if dup {
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte(`{"error":"kiss already exists"}`))
+				return
+			}
+			var req struct {
+				Type    string `json:"type"`
+				TCPPort int    `json:"tcp_port"`
+				Channel uint32 `json:"channel"`
+			}
+			_ = json.Unmarshal(raw, &req)
+			cap.mu.Lock()
+			cap.kisses = append(cap.kisses, gwKiss{ID: 1, Type: req.Type, TCPPort: req.TCPPort, Channel: req.Channel})
+			cap.mu.Unlock()
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"id":1}`))
 		case "PUT /api/digipeater", "PUT /api/igate/config":
@@ -201,8 +337,14 @@ func (m *modemFake) sawKISS() bool {
 	return false
 }
 
+type runningHold struct {
+	r *Running
+}
+
 type wizEnv struct {
 	running *Running
+	slot    *runningHold
+	cfg     Config
 	st      *store.Store
 	client  *http.Client
 	base    string
@@ -272,9 +414,10 @@ func startWiz(t *testing.T, snap wizard.Snapshot, dial func(context.Context, str
 	if err != nil {
 		t.Fatal(err)
 	}
+	hold := &runningHold{r: running}
 	t.Cleanup(func() {
-		running.Close()
-		running.Wait()
+		hold.r.Close()
+		_ = hold.r.Wait()
 	})
 	client := trustClient(t, st.Dir()+"/tls/cert.pem")
 	res, err := client.PostForm(running.URL+"/login", url.Values{"password": {"test-password-1"}})
@@ -282,7 +425,34 @@ func startWiz(t *testing.T, snap wizard.Snapshot, dial func(context.Context, str
 		t.Fatal(err)
 	}
 	readAll(t, res)
-	return wizEnv{running: running, st: st, client: client, base: running.URL, radio: radioHook, gw: gw, gate: &gate, starts: &starts, dialed: &dialed}
+	return wizEnv{
+		running: running, slot: hold, cfg: cfg, st: st, client: client, base: running.URL,
+		radio: radioHook, gw: gw, gate: &gate, starts: &starts, dialed: &dialed,
+	}
+}
+
+// restart stops the panel and starts it again on the same saved state
+// and the same Graywolf. The wizard session does not survive.
+func (e wizEnv) restart(t *testing.T) wizEnv {
+	t.Helper()
+	e.running.Close()
+	if err := e.running.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	running, err := Start(context.Background(), e.st, e.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.slot.r = running
+	e.running = running
+	e.base = running.URL
+	e.client = trustClient(t, e.st.Dir()+"/tls/cert.pem")
+	res, err := e.client.PostForm(running.URL+"/login", url.Values{"password": {"test-password-1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, res)
+	return e
 }
 
 func (e wizEnv) post(t *testing.T, body string, form url.Values) (int, string) {

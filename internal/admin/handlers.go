@@ -61,6 +61,13 @@ type app struct {
 	setupCode string
 	// setupLim slows down guesses of the setup code from one address.
 	setupLim *limiter
+	// One radio call for every signed-in browser. callRadio is the
+	// live node's dial, installed by serve.
+	callMu    sync.Mutex
+	callRadio radioCaller
+	callGen   int
+	call      *liveCall
+	sessions  sessionSource
 }
 
 // detectGap is the shortest time between two Detect runs.
@@ -98,6 +105,19 @@ type articleView struct {
 	When    string
 	ID      string
 	Excerpt string
+}
+
+type mailView struct {
+	ID   int64
+	From string
+	To   string
+	Body string
+	When string
+}
+
+type heardView struct {
+	Call string
+	When string
 }
 
 type page struct {
@@ -141,15 +161,34 @@ type page struct {
 	// exists, until the modem answers. The full settings page stays up.
 	WizardOffer bool
 	Wizard      wizard.View
-	// Transcript is the practice prompt. PromptBye is true after BYE.
+	// Transcript is the practice prompt, or the live radio call.
+	// PromptBye is true after BYE on the practice page.
 	Transcript string
 	PromptBye  bool
+	// ConnectReady is true when a callsign is saved and the radio can
+	// be called. ConnectLive is a call that is still going out or up.
+	ConnectReady   bool
+	ConnectLive    bool
+	ConnectPhase   string
+	ConnectCall    string
+	ConnectFreq    string
+	ConnectFreqSet bool
+	ConnectFill    string
+	Recent         []string
+	// Mail is every personal message. Heard is stations heard on the radio.
+	Mail  []mailView
+	Heard []heardView
+	// Older is bulletins older than OlderDays. Zero days shows none.
+	Older     []articleView
+	OlderDays int
+	// Sessions is one line per live connection.
+	Sessions []string
 	// Rules is the password criteria on the first-launch page.
 	Rules []string
 	// SetupCode is the accepted setup code, carried in a hidden field
 	// when the password page was opened from another computer.
 	SetupCode string
-	// Callsign replaces the society name in the header after it is saved.
+	// Callsign is shown in the header after it is saved. Before that the header says Crossbeam.
 	Callsign string
 	// Devices are the USB serial ports on the settings page. Detected is
 	// the last Detect on this page, and DetectNote explains a refused one.
@@ -240,12 +279,24 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request, local bool) {
 		a.promptPage(w, r, local, "", false, "")
 	case r.URL.Path == "/prompt" && r.Method == http.MethodPost:
 		a.promptPost(w, r, local)
+	case r.URL.Path == "/mail" && r.Method == http.MethodGet:
+		a.mailPage(w, r, local)
+	case r.URL.Path == "/heard" && r.Method == http.MethodGet:
+		a.heardPage(w, r, local)
+	case r.URL.Path == "/connect" && r.Method == http.MethodGet:
+		a.connectPage(w, r, local, "")
+	case r.URL.Path == "/connect" && r.Method == http.MethodPost:
+		a.connectPost(w, r, local)
+	case r.URL.Path == "/api/connect" && r.Method == http.MethodGet:
+		a.connectStatus(w, r, local)
 	case r.URL.Path == "/radio" && r.Method == http.MethodGet:
 		a.radioPage(w, r, local, wizard.View{}, "")
 	case r.URL.Path == "/radio" && r.Method == http.MethodPost:
 		a.radioPost(w, r, local)
 	case r.URL.Path == "/bulletins" && r.Method == http.MethodGet:
 		a.articlesPage(w, r, local)
+	case r.URL.Path == "/bulletins" && r.Method == http.MethodPost:
+		a.agePost(w, r, local)
 	case r.URL.Path == "/articles" && r.Method == http.MethodGet:
 		a.redirectSignedIn(w, r, local, "/bulletins")
 	case r.URL.Path == "/api/session" && r.Method == http.MethodGet:
@@ -274,7 +325,7 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request, local bool) {
 }
 
 // webAsset is one file the panel serves without a session.
-// The mark, the favicon, the stylesheet, the theme script, and the fonts
+// The stylesheet, the theme script, and the fonts
 // are public. theme.js has to load on the sign-in pages before the first
 // paint. app.js stays behind the session check.
 type webAsset struct {
@@ -285,8 +336,6 @@ type webAsset struct {
 var publicAssets = map[string]webAsset{
 	"/app.css":                         {name: "web/app.css", ctype: "text/css; charset=utf-8"},
 	"/theme.js":                        {name: "web/theme.js", ctype: "text/javascript; charset=utf-8"},
-	"/mark.svg":                        {name: "web/mark.svg", ctype: "image/svg+xml"},
-	"/favicon.svg":                     {name: "web/favicon.svg", ctype: "image/svg+xml"},
 	"/fonts/source-sans-3-latin.woff2": {name: "web/fonts/source-sans-3-latin.woff2", ctype: "font/woff2"},
 	"/fonts/source-sans-3-italic-latin.woff2": {name: "web/fonts/source-sans-3-italic-latin.woff2", ctype: "font/woff2"},
 	"/fonts/source-serif-4-600-latin.woff2":   {name: "web/fonts/source-serif-4-600-latin.woff2", ctype: "font/woff2"},
@@ -1089,6 +1138,21 @@ func (a *app) articlesPage(w http.ResponseWriter, r *http.Request, local bool) {
 			ID: item.Article.ID, Excerpt: cardExcerpt(item.Excerpt),
 		})
 	}
+	if days := olderDays(r); days >= 1 {
+		rows, err := a.st.ListArticles(r.Context())
+		if err != nil {
+			http.Error(w, cleanErr(err), http.StatusInternalServerError)
+			return
+		}
+		view.OlderDays = days
+		for _, row := range store.OlderThan(rows, time.Now(), days) {
+			view.Older = append(view.Older, articleView{
+				RowID: row.RowID, Title: row.Article.Title, Author: row.Article.Author,
+				Created: row.Article.Created.Format(time.RFC3339), When: boardTime(row.Article.Created),
+				ID: row.Article.ID,
+			})
+		}
+	}
 	a.render(w, http.StatusOK, view)
 }
 
@@ -1350,13 +1414,14 @@ func (a *app) articleIn(r *http.Request, rowID int64) (store.ArticleIn, error) {
 
 func (a *app) render(w http.ResponseWriter, status int, view page) {
 	view.Callsign = a.savedCallsign()
+	view.Sessions = a.sessionLines()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = a.tmpl.ExecuteTemplate(w, "page", view)
 }
 
 // savedCallsign is the station callsign already stored. An empty result
-// leaves the society name in the header.
+// leaves Crossbeam in the header.
 func (a *app) savedCallsign() string {
 	current, err := a.st.Settings(context.Background())
 	if err != nil {
