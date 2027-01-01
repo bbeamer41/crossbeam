@@ -153,6 +153,19 @@ func Start(ctx context.Context, st *store.Store, cfg Config) (*Running, error) {
 		}
 	}()
 	listenText := strings.Join(bound, ", ")
+	// Until a password exists, a browser on another computer needs this
+	// code to open the first-run password page.
+	hasPassword, err := st.HasPassword(ctx)
+	if err != nil {
+		return nil, err
+	}
+	setupCode := ""
+	if !hasPassword {
+		setupCode, err = newSetupCode()
+		if err != nil {
+			return nil, err
+		}
+	}
 	app := &app{
 		st:          st,
 		listen:      listenText,
@@ -161,6 +174,8 @@ func Start(ctx context.Context, st *store.Store, cfg Config) (*Running, error) {
 		version:     version.String,
 		hosts:       accessHosts(plan.Name, bound),
 		lim:         newLimiter(),
+		setupCode:   setupCode,
+		setupLim:    newLimiter(),
 		tmpl:        pageTmpl,
 		radio:       cfg.Radio,
 		hardware:    cfg.Hardware,

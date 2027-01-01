@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Until the sysop password is saved, the first-run password page opens without a code only from the same computer, over `127.0.0.1`, `::1`, or the local socket. From another computer it asks for a one-time setup code first. The code is printed in the service log when Crossbeam starts with no password saved, and `crossbeam status --socket` shows it while the service runs. The code stops working once a password is saved. Another computer without the code sees a page that says where to find it, and wrong codes from one address are slowed down after several tries.
+
 ## 0.13.1 (2026-12-28)
 
 Heard and the radio dial each had one bug. The MeshCore direct `LIST` and `READ` path, and identities and relayed posts, already matched their docs.

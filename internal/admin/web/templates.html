@@ -55,16 +55,32 @@
 {{end}}
 {{if eq .Kind "setup"}}
 <h1>Set the sysop password</h1>
-<p class="lede">This is the only login for the panel. There is no default. Anyone who can open this page can set the password, so save it before other people can reach this computer.</p>
+<p class="lede">This is the only login for the panel. There is no default. Save it now, before anyone else uses this computer.</p>
 <ul class="rules">
 {{range .Rules}}<li>{{.}}</li>{{end}}
 </ul>
 <form method="post" action="/setup">
+{{if .SetupCode}}<input type="hidden" name="code" value="{{.SetupCode}}">{{end}}
 <label for="password">Sysop password</label>
 <input id="password" name="password" type="password" autocomplete="new-password" required>
 <label for="repeat">Repeat the password</label>
 <input id="repeat" name="repeat" type="password" autocomplete="new-password" required>
 <button type="submit">Save password</button>
+</form>
+{{end}}
+{{if eq .Kind "setupcode"}}
+<h1>Enter the setup code</h1>
+<p class="lede">This panel does not have a sysop password yet. You opened it from another computer, so it asks for the one-time setup code first. That keeps anyone else on the network from setting the password before you do.</p>
+<p>Find the code on the computer that runs Crossbeam:</p>
+<ul class="rules">
+<li>Look in the service log: <code>sudo journalctl -u crossbeam -b</code>. The line starts with <code>setup code</code>.</li>
+<li>Or run <code>crossbeam status --socket /run/crossbeam/crossbeam.sock</code> on that computer.</li>
+</ul>
+<p>A browser on that same computer, opened at <code>https://127.0.0.1:8443</code>, does not need the code.</p>
+<form method="post" action="/setup">
+<label for="code">Setup code</label>
+<input id="code" name="code" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required>
+<button type="submit">Continue</button>
 </form>
 {{end}}
 {{if eq .Kind "settings"}}

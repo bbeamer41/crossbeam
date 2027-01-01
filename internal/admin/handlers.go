@@ -56,6 +56,11 @@ type app struct {
 	models      func(context.Context) ([]radio.Model, error)
 	wizMu       sync.Mutex
 	wiz         *wizard.Session
+	// setupCode is the one-time code for the first-run password page,
+	// made at start when no password is saved. Empty otherwise.
+	setupCode string
+	// setupLim slows down guesses of the setup code from one address.
+	setupLim *limiter
 	// One radio call for every signed-in browser. callRadio is the
 	// live node's dial, installed by serve.
 	callMu    sync.Mutex
@@ -180,6 +185,9 @@ type page struct {
 	Sessions []string
 	// Rules is the password criteria on the first-launch page.
 	Rules []string
+	// SetupCode is the accepted setup code, carried in a hidden field
+	// when the password page was opened from another computer.
+	SetupCode string
 	// Callsign is shown in the header after it is saved. Before that the header says Crossbeam.
 	Callsign string
 	// Devices are the USB serial ports on the settings page. Detected is
@@ -226,7 +234,7 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request, local bool) {
 		}
 		a.static(w, r, "web/app.js", "text/javascript; charset=utf-8")
 	case r.URL.Path == "/setup" && r.Method == http.MethodGet:
-		a.setupPage(w, r, local, "")
+		a.setupPage(w, r, local, "", "")
 	case r.URL.Path == "/setup" && r.Method == http.MethodPost:
 		a.setup(w, r, local)
 	case r.URL.Path == "/login" && r.Method == http.MethodGet:
@@ -444,7 +452,10 @@ func (a *app) loginPage(w http.ResponseWriter, r *http.Request, local bool, msg 
 	})
 }
 
-func (a *app) setupPage(w http.ResponseWriter, r *http.Request, local bool, msg string) {
+// setupPage shows the first-run password form. code is the accepted
+// setup code when the page was opened from another computer, and is
+// carried in a hidden field so the save can be checked too.
+func (a *app) setupPage(w http.ResponseWriter, r *http.Request, local bool, msg, code string) {
 	if local {
 		http.Redirect(w, r, "/bulletins", http.StatusSeeOther)
 		return
@@ -457,17 +468,58 @@ func (a *app) setupPage(w http.ResponseWriter, r *http.Request, local bool, msg 
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
+	if !fromThisComputer(r, local) && code == "" {
+		a.remoteSetupPage(w, r)
+		return
+	}
 	status := http.StatusOK
 	if msg != "" {
 		status = http.StatusBadRequest
 	}
 	a.render(w, status, page{
-		Title:   "Set the sysop password",
+		Title:     "Set the sysop password",
+		Station:   "Crossbeam",
+		Kind:      "setup",
+		Version:   a.version,
+		Error:     msg,
+		Rules:     store.PasswordRules(),
+		SetupCode: code,
+	})
+}
+
+// remoteSetupPage handles GET /setup from another computer. Without the
+// setup code it explains where to find the code.
+// shows the password form.
+func (a *app) remoteSetupPage(w http.ResponseWriter, r *http.Request) {
+	check := a.checkRemoteSetup(r)
+	if check.tooBig {
+		http.Error(w, "request body is too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if check.limited {
+		a.setupCodePage(w, http.StatusTooManyRequests, "Too many attempts. Wait a minute and try again.")
+		return
+	}
+	if check.open {
+		a.setupPage(w, r, false, "", check.code)
+		return
+	}
+	if check.wrong {
+		a.setupCodePage(w, http.StatusForbidden, "That setup code is not right.")
+		return
+	}
+	a.setupCodePage(w, http.StatusForbidden, "")
+}
+
+// setupCodePage is the page another computer sees until it sends the
+// setup code.
+func (a *app) setupCodePage(w http.ResponseWriter, status int, msg string) {
+	a.render(w, status, page{
+		Title:   "Enter the setup code",
 		Station: "Crossbeam",
-		Kind:    "setup",
+		Kind:    "setupcode",
 		Version: a.version,
 		Error:   msg,
-		Rules:   store.PasswordRules(),
 	})
 }
 
@@ -482,6 +534,33 @@ func (a *app) setup(w http.ResponseWriter, r *http.Request, local bool) {
 			Error: "A password is already set. Sign in.",
 		})
 		return
+	}
+	code := ""
+	if !fromThisComputer(r, local) {
+		check := a.checkRemoteSetup(r)
+		if check.tooBig {
+			http.Error(w, "request body is too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		if !check.open {
+			if check.limited {
+				a.setupCodePage(w, http.StatusTooManyRequests, "Too many attempts. Wait a minute and try again.")
+				return
+			}
+			if check.wrong {
+				a.setupCodePage(w, http.StatusForbidden, "That setup code is not right.")
+				return
+			}
+			a.setupCodePage(w, http.StatusForbidden, "")
+			return
+		}
+		code = check.code
+		// The code alone opens the password form. The password form
+		// always sends both password boxes.
+		if _, ok := r.PostForm["password"]; !ok {
+			a.setupPage(w, r, false, "", code)
+			return
+		}
 	}
 	ip := remoteIP(r)
 	if !a.lim.start(ip) {
@@ -503,7 +582,7 @@ func (a *app) setup(w http.ResponseWriter, r *http.Request, local bool) {
 			http.Error(w, "request body is too large", http.StatusRequestEntityTooLarge)
 			return
 		}
-		a.setupPage(w, r, false, "The password form could not be read.")
+		a.setupPage(w, r, false, "The password form could not be read.", code)
 		return
 	}
 	password := lastValue(r, "password")
@@ -511,13 +590,13 @@ func (a *app) setup(w http.ResponseWriter, r *http.Request, local bool) {
 	if password != repeat {
 		checked = true
 		a.lim.cancel(ip)
-		a.setupPage(w, r, false, store.PasswordMatchRule())
+		a.setupPage(w, r, false, store.PasswordMatchRule(), code)
 		return
 	}
 	if err := store.ValidatePassword(password); err != nil {
 		checked = true
 		a.lim.cancel(ip)
-		a.setupPage(w, r, false, err.Error())
+		a.setupPage(w, r, false, err.Error(), code)
 		return
 	}
 	err := a.st.SetInitialPassword(r.Context(), password)
@@ -533,7 +612,7 @@ func (a *app) setup(w http.ResponseWriter, r *http.Request, local bool) {
 	if err != nil {
 		checked = true
 		a.lim.fail(ip)
-		a.setupPage(w, r, false, err.Error())
+		a.setupPage(w, r, false, err.Error(), code)
 		return
 	}
 	session, ok, err := a.st.Login(r.Context(), password)
@@ -1269,13 +1348,20 @@ func (a *app) status(w http.ResponseWriter, r *http.Request, local bool) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Settings could not be read."})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	body := map[string]any{
 		"version":     a.version,
 		"listen":      a.listen,
 		"public":      current[settings.KeyPublic] == "true",
 		"url":         a.url,
 		"cert_sha256": a.sha,
-	})
+	}
+	// The setup code goes only to the local socket, never to a browser.
+	if local {
+		if code := a.activeSetupCode(r.Context()); code != "" {
+			body["setup_code"] = code
+		}
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 func (a *app) sessionStatus(w http.ResponseWriter, r *http.Request, local bool) {

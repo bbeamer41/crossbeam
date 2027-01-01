@@ -30,7 +30,9 @@ crossbeam status --socket /run/crossbeam/crossbeam.sock
 
 On this computer, open [https://127.0.0.1:8443](https://127.0.0.1:8443). The certificate is self-signed, so the browser warns once. Compare the fingerprint it shows with the one in the log, then continue.
 
-The first page sets the sysop password. Use at least 8 characters and type it in both boxes. Spaces are kept. A control character is not allowed, and the password can be at most 72 bytes. The page lists those rules. There is no default. Anyone who can open the page can set the password, so save it before other people can reach this computer. The next visit signs in with that password.
+The first page sets the sysop password. Use at least 8 characters and type it in both boxes. Spaces are kept. A control character is not allowed, and the password can be at most 72 bytes. The page lists those rules. There is no default. The next visit signs in with that password.
+
+If your browser is on the same computer as Crossbeam, at [https://127.0.0.1:8443](https://127.0.0.1:8443), the page opens right away. If you open the panel from another computer, the page asks for a setup code first. That stops someone else on your network from setting the password before you do. To find the code, look in the service log on the Crossbeam computer (`sudo journalctl -u crossbeam -b`) for the line that starts with `setup code`, or run `crossbeam status --socket /run/crossbeam/crossbeam.sock` there. Type the code, and the password form opens. The code stops working once the password is saved.
 
 The panel listens on every interface on port 8443. Open `https://` and the address of this computer, with that port. The log prints one address you can use. Another computer on the same network uses that address.
 
