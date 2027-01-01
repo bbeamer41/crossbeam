@@ -1,0 +1,27 @@
+# Copyright (C) 2026 K5LEB
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: bench
+
+# Manual-only no-radio bench test using two Dire Wolf 1200-baud AFSK modems
+# over an isolated PulseAudio loopback. Kept off the default PR path so PR CI
+# stays fast and does not depend on audio packages.
+on:
+  workflow_dispatch:
+
+jobs:
+  bench-no-radio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install Dire Wolf and PulseAudio
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y direwolf pulseaudio pulseaudio-utils libasound2-plugins
+      - name: Run Go bench integration test
+        run: go test -v -tags=bench -timeout=2m -run TestBenchNoRadio ./cmd/crossbeam
+      - name: Run bench shell script
+        run: ./scripts/bench/run.sh
