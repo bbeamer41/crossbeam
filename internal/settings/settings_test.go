@@ -273,7 +273,7 @@ func TestLinkSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got[KeyCallsign] != "k5leb-0" || got[KeyLinkListen] != "192.168.1.20:10093" {
+	if got[KeyCallsign] != "K5LEB-0" || got[KeyLinkListen] != "192.168.1.20:10093" {
 		t.Fatalf("stored %v", got)
 	}
 	if got[KeyLinkPeers] != "W1AW-1@192.168.1.21:10093 K5LEB-2@node.example:10094" {

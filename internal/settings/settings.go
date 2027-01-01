@@ -268,6 +268,9 @@ func Validate(values map[string]string) (map[string]string, error) {
 		if err != nil {
 			return nil, err
 		}
+		if field.Key == KeyCallsign {
+			value = strings.ToUpper(value)
+		}
 		out[field.Key] = value
 	}
 	public := out[KeyPublic] == "true"

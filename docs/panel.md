@@ -2,7 +2,7 @@
 
 This page is the board after you are signed in. [install.md](install.md) opens the panel. [start.md](start.md) saves the callsign and the first bulletin. The radio wizard is [radio.md](radio.md). Every box on Settings is [settings.md](settings.md).
 
-The header shows the saved callsign. Before a callsign is saved it says Crossbeam. The station name, when you set one, sits under that. Dark mode is the button in the header. The choice is remembered in this browser. Log out is at the end of the menu. The certificate is self-signed, so the browser warns until you trust the fingerprint in the service log.
+The header shows the saved callsign. Before a callsign is saved it says Crossbeam. The station name, when you set one, sits under that. The second line is hidden when it would repeat the first. Dark mode is the button in the header. The choice is remembered in this browser. Log out is at the end of the menu. The certificate is self-signed, so the browser warns until you trust the fingerprint in the service log.
 
 ## Menu
 
@@ -73,7 +73,7 @@ The bytes, the timing, and the order `crossbeam connect` uses are in [radio.md](
 
 ## Settings, the wizard, and the dial
 
-Settings is one page. An empty box leaves that part off. Faint text is an example. The i beside a box is the same sentence as [settings.md](settings.md).
+Settings is one page. The callsign, the station name, and the modem address come first. Open Advanced to see the other settings. Saving keeps the values under Advanced even when that section is closed. An empty box leaves that part off. Faint text is an example. The i beside a box is the same sentence as [settings.md](settings.md).
 
 Three radio jobs live in different places:
 
@@ -82,6 +82,8 @@ Three radio jobs live in different places:
 - USB devices, also on Settings, lists serial ports and can Detect one. Listing does not open a port. Detect is described in [radio.md](radio.md).
 
 A model without a USB port is refused with `radio.device is required when radio.model is set`. A model without a frequency is refused with `radio.frequency is required when radio.model is set`. The mode is FM, USB, LSB, or AM. An empty mode is stored as FM. A frequency the radio rejects is reported on the page and in the log, and the node keeps running. An unplugged radio is reported the same way.
+
+After a successful save, Settings says "Settings saved." A setting marked as needing a restart waits until Crossbeam restarts. The panel lists the saved changes that are still waiting. Run `sudo systemctl restart crossbeam` to restart the service, or stop and start `crossbeam serve` if you run it in a terminal.
 
 Saving Settings does not rebind the panel, the modem, telnet, or forwarding. Those addresses are used the next time the service starts. The radio dial is applied when you save it, and again when the service starts. Which settings wait for a restart is listed at the top of [settings.md](settings.md).
 

@@ -391,7 +391,7 @@ func TestPanelFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	page = readAll(t, res)
-	if strings.Contains(page, "Start here") || !strings.Contains(page, "Turn on the radio") || !strings.Contains(page, "127.0.0.1:8001") || !strings.Contains(page, "0.0.0.0:8000") || !strings.Contains(page, "connected mode") {
+	if !strings.Contains(page, "Start here") || !strings.Contains(page, "Turn on the radio") || !strings.Contains(page, "127.0.0.1:8001") || !strings.Contains(page, "0.0.0.0:8000") || !strings.Contains(page, "connected mode") {
 		t.Fatalf("radio steps after the callsign: %s", page)
 	}
 	if !strings.Contains(page, `<span class="brand-full">K5LEB</span>`) {
@@ -430,7 +430,7 @@ func TestPanelFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	page = readAll(t, res)
-	if !strings.Contains(page, "Turn on the radio") || !strings.Contains(page, "Nothing is listening") || strings.Contains(page, "Start here") {
+	if !strings.Contains(page, "Turn on the radio") || !strings.Contains(page, "Nothing is listening") || !strings.Contains(page, "Start here") {
 		t.Fatalf("radio steps hid before the modem answered: %s", page)
 	}
 	res, err = client.Get(base + "/settings")
