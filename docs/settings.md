@@ -36,7 +36,7 @@ sudo -u crossbeam crossbeam settings set admin.listen 0.0.0.0:8444 --state /var/
 sudo systemctl start crossbeam
 ```
 
-`0.0.0.0:8444` listens on every IPv4 interface. `[::]:8444` is the same choice for IPv6. On this computer, open [https://127.0.0.1:8444](https://127.0.0.1:8444). The port can be any number from 1 to 65535. When the panel is already open, change Panel address, save, and restart the service. The page stays on the old port until that restart.
+Both `0.0.0.0:8444` and `[::]:8444` listen on every interface over IPv4 and IPv6. See [ports.md](ports.md#ipv4-and-ipv6). On this computer, open [https://127.0.0.1:8444](https://127.0.0.1:8444). The port can be any number from 1 to 65535. When the panel is already open, change Panel address, save, and restart the service. The page stays on the old port until that restart.
 
 An empty value opens port 8443 on every IPv4 interface and every IPv6 interface. The log prints one address you can open, usually a private address of this computer. The certificate names the addresses this computer had when it started. An address that appears later, such as one from DHCP, can make the browser warn until the service is restarted. `0.0.0.0` and `::` are allowed without `admin.public`.
 
@@ -58,7 +58,7 @@ Leave this false unless you intend to put the admin panel on a public address. T
 
 The address other packet stations use to reach this one, written as host:port. Port 10093 is the usual choice. Leave it empty to keep the link off. Each UDP packet carries one AX.25 frame. A saved address is used the next time Crossbeam starts.
 
-10093 is the usual port. The payload is one AX.25 frame, as described in `docs/link.md`. An empty value does not open a socket. A saved address may be a public address: this is the packet port, and `admin.public` does not apply to it. `0.0.0.0:10093` listens on every IPv4 interface. The bytes are readable text.
+10093 is the usual port. The payload is one AX.25 frame, as described in `docs/link.md`. An empty value does not open a socket. A saved address may be a public address: this is the packet port, and `admin.public` does not apply to it. `0.0.0.0:10093` listens on every interface over IPv4 and IPv6. The bytes are readable text.
 
 A hostname is saved without looking it up. At start it must resolve to one address. Port 0 is rejected. A zone id, such as `%eth0`, is rejected.
 
@@ -108,7 +108,7 @@ The controller does not switch PTT. The modem keys the transmitter.
 
 ## telnet.listen
 
-The address for a keyboard session over telnet, written as host:port. The default, 0.0.0.0:8010, listens on every IPv4 interface. That is the telnet port used with Direwolf. Clear the box to turn telnet off. The session is readable text, with no encryption. The address is used the next time Crossbeam starts, after the callsign is saved.
+The address for a keyboard session over telnet, written as host:port. The default, 0.0.0.0:8010, listens on every interface over IPv4 and IPv6. That is the telnet port used with Direwolf. Clear the box to turn telnet off. The session is readable text, with no encryption. The address is used the next time Crossbeam starts, after the callsign is saved.
 
 An empty value does not open a socket. A fresh install uses `0.0.0.0:8010`. A saved address may be a public address: this is a packet port, and `admin.public` does not apply to it. The session is described in `docs/peers.md`. A proposal on this session exchanges bulletins only when the caller address is listed in `telnet.peers`.
 
@@ -126,7 +126,7 @@ Each callsign is stored in uppercase. SSID 0 is stored without a suffix. At most
 
 ## fbb.listen
 
-The address for bulletin forwarding over TCP, written as host:port. The default, 0.0.0.0:8011, listens on every IPv4 interface. That is the forwarding port used beside the Direwolf telnet port. Clear the box to turn forwarding off. The session is the FBB bulletin exchange as readable text, without telnet commands. The address is used the next time Crossbeam starts, after the callsign is saved.
+The address for bulletin forwarding over TCP, written as host:port. The default, 0.0.0.0:8011, listens on every interface over IPv4 and IPv6. That is the forwarding port used beside the Direwolf telnet port. Clear the box to turn forwarding off. The session is the FBB bulletin exchange as readable text, without telnet commands. The address is used the next time Crossbeam starts, after the callsign is saved.
 
 An empty value does not open a socket. A fresh install uses `0.0.0.0:8011`. The address rules match `telnet.listen`. The bytes are the bulletin exchange in `docs/bulletin.md`, with no telnet commands. 8011 is the port used with Direwolf. Another port, including the older FBB port 6300, can be saved instead.
 

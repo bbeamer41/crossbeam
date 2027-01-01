@@ -6,6 +6,8 @@ This page is the first hour. It ends when your callsign is saved and one bulleti
 
 Leave a setting empty to turn that part off. A fresh install already fills in telnet `0.0.0.0:8010`, forwarding `0.0.0.0:8011`, and TCP KISS `127.0.0.1:8001`. After the callsign is saved and the service is restarted, those ports open. Clear a box to turn that part off. AGW `0.0.0.0:8000` is Graywolf's port. Turn it on there.
 
+For all the steps on a single page, including the first radio connection, see [quick-start.md](quick-start.md).
+
 ## What you need
 
 You need a computer running Debian or Ubuntu, and the amateur callsign on your license. You do not need a radio, a modem, or another station for this hour.
@@ -44,7 +46,7 @@ sudo -u crossbeam crossbeam settings set admin.listen 0.0.0.0:8444 --state /var/
 sudo systemctl start crossbeam
 ```
 
-`0.0.0.0:8444` listens on every IPv4 interface. `[::]:8444` is the same choice for IPv6. On this computer, open [https://127.0.0.1:8444](https://127.0.0.1:8444). The port can be any number from 1 to 65535. When the panel is already open, change Panel address, save, and restart the service. The page stays on the old port until that restart.
+Both `0.0.0.0:8444` and `[::]:8444` listen on every interface over IPv4 and IPv6. See [ports.md](ports.md#ipv4-and-ipv6). On this computer, open [https://127.0.0.1:8444](https://127.0.0.1:8444). The port can be any number from 1 to 65535. When the panel is already open, change Panel address, save, and restart the service. The page stays on the old port until that restart.
 
 ## Save your callsign
 

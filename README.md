@@ -8,6 +8,8 @@ This is not the Rust library of the same name. The license is GPL-3.0-or-later. 
 
 ## Start here
 
+New to Crossbeam? Follow [From install to first connect](docs/quick-start.md). It takes you through the whole setup on one page. If something fails, see [troubleshooting](docs/troubleshooting.md).
+
 1. [Install Crossbeam](docs/install.md) and open the panel.
 2. [Save your callsign and write one bulletin](docs/start.md).
 3. [Use the panel](docs/panel.md): Bulletins, Compose, Mail, Prompt, Heard, and Connect.
@@ -54,7 +56,7 @@ sudo -u crossbeam crossbeam settings set admin.listen 0.0.0.0:8444 --state /var/
 sudo systemctl start crossbeam
 ```
 
-`0.0.0.0:8444` listens on every IPv4 interface. `[::]:8444` is the same choice for IPv6. On this computer, open [https://127.0.0.1:8444](https://127.0.0.1:8444). The port can be any number from 1 to 65535. When the panel is already open, change Panel address, save, and restart the service. The page stays on the old port until that restart.
+Both `0.0.0.0:8444` and `[::]:8444` listen on every interface over IPv4 and IPv6. See [docs/ports.md](docs/ports.md#ipv4-and-ipv6). On this computer, open [https://127.0.0.1:8444](https://127.0.0.1:8444). The port can be any number from 1 to 65535. When the panel is already open, change Panel address, save, and restart the service. The page stays on the old port until that restart.
 
 On a computer that already has the archive:
 
@@ -76,6 +78,8 @@ The packet link, NET/ROM, NomadNet, MeshCore, and the assistant stay off while t
 
 | When you want it | Where to read |
 | --- | --- |
+| Ports, and which ones to allow through a firewall | [docs/ports.md](docs/ports.md) |
+| Fixing a problem | [docs/troubleshooting.md](docs/troubleshooting.md) |
 | The panel, the password, and the first commands | [docs/install.md](docs/install.md), [docs/start.md](docs/start.md) |
 | Bulletins, mail, Prompt, Heard, and Connect | [docs/panel.md](docs/panel.md) |
 | The radio wizard, then Graywolf on 1200 baud | [docs/radio.md](docs/radio.md), then [docs/graywolf.md](docs/graywolf.md) |

@@ -1,6 +1,6 @@
 # Guides
 
-Read the first three pages in order. The others are for a station that is already running. Leave a setting empty to turn that part off. Telnet and forwarding are already filled in. The first pages say when they open.
+For one page that goes from installing Crossbeam to the first connection, use [quick-start.md](quick-start.md). For more detail, read the pages below in order. The others are for a station that is already running. Leave a setting empty to turn that part off. Telnet and forwarding are already filled in. The first pages say when they open.
 
 Examples use `N0CALL` as a placeholder. Type the callsign on your license.
 
@@ -35,6 +35,8 @@ A station that connects types `?`, then `LIST`, then `READ 1`, then `BYE`. `?` a
 
 | When you want it | Page |
 | --- | --- |
+| Ports and firewall rules | [ports.md](ports.md) |
+| Something is not working | [troubleshooting.md](troubleshooting.md) |
 | The pages you use after the first bulletin | [panel.md](panel.md) |
 | Every setting, with the explanation from the panel | [settings.md](settings.md) |
 | A MeshCore or Reticulum user pinned to a callsign | [identity.md](identity.md) |
