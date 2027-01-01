@@ -137,7 +137,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 			return errors.New("Crossbeam is still starting. Confirm this step again in a moment.")
 		}
 		if node == nil {
-			started, err := startLink(ctx, st, assistant, ids, license, running.SocketPath, mode, fs, *linkFlag, *peersFlag, *kissFlag, *telnetFlag, *telnetPeersFlag, *fbbFlag, *fbbPeersFlag)
+			started, err := startLink(ctx, st, assistant, ids, license, running.SocketPath, mode, fs, *linkFlag, *peersFlag, *kissFlag, *telnetFlag, *telnetPeersFlag, *fbbFlag, *fbbPeersFlag, running.RecordLink)
 			if err != nil {
 				return err
 			}
@@ -146,7 +146,11 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 			}
 			node = started
 		}
-		return node.SetKiss(addr)
+		if err := node.SetKiss(addr); err != nil {
+			return err
+		}
+		running.RecordKiss(addr)
+		return nil
 	})
 	running.SetRadioCall(func(ctx context.Context, call, via string) (io.ReadWriteCloser, error) {
 		linkMu.Lock()
@@ -167,7 +171,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}
 		return n.Sessions()
 	})
-	started, err := startLink(ctx, st, assistant, ids, license, running.SocketPath, mode, fs, *linkFlag, *peersFlag, *kissFlag, *telnetFlag, *telnetPeersFlag, *fbbFlag, *fbbPeersFlag)
+	started, err := startLink(ctx, st, assistant, ids, license, running.SocketPath, mode, fs, *linkFlag, *peersFlag, *kissFlag, *telnetFlag, *telnetPeersFlag, *fbbFlag, *fbbPeersFlag, running.RecordLink)
 	linkMu.Lock()
 	node = started
 	linkReady = true
@@ -238,6 +242,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}()
 		fmt.Fprintf(stdout, "ai bridge socket %s\n", bridgePath)
 	}
+	running.RecordMesh(current)
 	if device := strings.TrimSpace(current[settings.KeyMesh]); device != "" {
 		name := stationName(ctx, st)
 		meshCtx, meshCancel := context.WithCancel(ctx)
@@ -300,11 +305,18 @@ func stationName(ctx context.Context, st *store.Store) string {
 	return name
 }
 
-func startLink(ctx context.Context, st *store.Store, assistant *ai.Service, ids *identity.Service, fccClient *fcc.Client, socketPath string, mode os.FileMode, fs *flag.FlagSet, linkFlag, peersFlag, kissFlag, telnetFlag, telnetPeersFlag, fbbFlag, fbbPeersFlag string) (*link.Node, error) {
+func startLink(ctx context.Context, st *store.Store, assistant *ai.Service, ids *identity.Service, fccClient *fcc.Client, socketPath string, mode os.FileMode, fs *flag.FlagSet, linkFlag, peersFlag, kissFlag, telnetFlag, telnetPeersFlag, fbbFlag, fbbPeersFlag string, record ...func(map[string]string)) (_ *link.Node, startErr error) {
 	current, err := st.Settings(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		if startErr == nil {
+			for _, fn := range record {
+				fn(current)
+			}
+		}
+	}()
 	linkText := current[settings.KeyLinkListen]
 	peersText := current[settings.KeyLinkPeers]
 	kissText := current[settings.KeyKiss]

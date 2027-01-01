@@ -61,6 +61,13 @@ type app struct {
 	setupCode string
 	// setupLim slows down guesses of the setup code from one address.
 	setupLim *limiter
+	// applied is the panel's settings at start. linkApplied and
+	// meshApplied are what those parts of Crossbeam opened.
+	appliedMu   sync.Mutex
+	applied     map[string]string
+	linkApplied map[string]string
+	meshApplied map[string]string
+
 	// One radio call for every signed-in browser. callRadio is the
 	// live node's dial, installed by serve.
 	callMu    sync.Mutex
@@ -88,13 +95,15 @@ type optionView struct {
 }
 
 type fieldView struct {
-	Key     string
-	Label   string
-	Example string
-	Help    string
-	Value   string
-	Kind    string
-	Options []optionView
+	RestartNote string
+	URLWarning  string
+	Key         string
+	Label       string
+	Example     string
+	Help        string
+	Value       string
+	Kind        string
+	Options     []optionView
 }
 
 type articleView struct {
@@ -149,8 +158,11 @@ type page struct {
 	Relays   []store.RelayPost
 	IDLog    []store.Audit
 	// Starting is true until the station callsign is saved. The panel
-	// then shows the first steps and still lists every setting.
-	Starting bool
+	// then shows the first steps and still lists every setting under Advanced.
+	Starting     bool
+	Saved        bool
+	AdvancedOpen bool
+	Start        startView
 	// RadioNext is true after the callsign is saved until the saved modem
 	// address answers a dial. An empty address counts as not answering.
 	// RadioQuiet is true when an address is saved and the dial failed.
@@ -808,28 +820,39 @@ func (a *app) settingsPageWith(w http.ResponseWriter, r *http.Request, local boo
 	}
 	ports := devices.Mark(a.listPorts(), current)
 	view := page{
-		Title:       "Settings",
-		Station:     stationName(current),
-		Authed:      true,
-		CSRF:        csrf,
-		Error:       msg,
-		Kind:        "settings",
-		Version:     a.version,
-		Fields:      a.fieldViewsFor(r.Context(), current, ports),
-		Devices:     deviceViews(ports),
-		RadioStatus: note,
-		RadioOK:     radioOK,
-		URLWarning:  ai.URLWarning(current[settings.KeyAIURL], nil),
-		Starting:    needsCallsign(current),
-		RadioNext:   show,
-		RadioQuiet:  quiet,
-		WizardOffer: a.wizardOffer(r, current),
-		Pins:        pins,
-		IDBlocks:    blocks,
-		Grace:       grace,
-		Relays:      relays,
-		IDLog:       idlog,
+		Title:        "Settings",
+		Station:      stationName(current),
+		Authed:       true,
+		CSRF:         csrf,
+		Error:        msg,
+		Kind:         "settings",
+		Version:      a.version,
+		Fields:       a.fieldViewsFor(r.Context(), current, ports),
+		Devices:      deviceViews(ports),
+		RadioStatus:  note,
+		RadioOK:      radioOK,
+		URLWarning:   ai.URLWarning(current[settings.KeyAIURL], nil),
+		Starting:     needsCallsign(current),
+		Saved:        r.Method == http.MethodGet && msg == "" && shown == nil && r.URL.Query().Get("saved") == "1",
+		AdvancedOpen: msg != "" || (note != "" && !radioOK) || ai.URLWarning(current[settings.KeyAIURL], nil) != "",
+		RadioNext:    show,
+		RadioQuiet:   quiet,
+		WizardOffer:  a.wizardOffer(r, current),
+		Pins:         pins,
+		IDBlocks:     blocks,
+		Grace:        grace,
+		Relays:       relays,
+		IDLog:        idlog,
 	}
+	saved := current
+	if shown != nil {
+		if stored, err := a.st.Settings(ctx); err == nil {
+			saved = stored
+		}
+	}
+	view.Start.Restart = a.pendingRestart(saved)
+	view.Start.PanelChanged = a.panelAddressChanged(saved)
+
 	if detected != nil {
 		view.DetectRan = true
 		view.Detected = detected.results
@@ -920,7 +943,7 @@ func (a *app) settingsPost(w http.ResponseWriter, r *http.Request, local bool) {
 		return
 	}
 	a.syncRadio(r.Context(), next)
-	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
 }
 
 // draftSettings shows a rejected save. Stored settings stay as they are,
@@ -1118,6 +1141,7 @@ func (a *app) articlesPage(w http.ResponseWriter, r *http.Request, local bool) {
 	view := page{
 		Title: "Bulletins", Station: stationName(current), Authed: true, CSRF: csrf,
 		Kind: "articles", Version: a.version, Starting: needsCallsign(current),
+		Start:     a.startGuide(r.Context(), current, show),
 		RadioNext: show, RadioQuiet: quiet, WizardOffer: a.wizardOffer(r, current),
 	}
 	for _, item := range list {
@@ -1467,13 +1491,15 @@ func (a *app) fieldViewsFor(ctx context.Context, current map[string]string, port
 			kind = "listen"
 		}
 		out = append(out, fieldView{
-			Key:     field.Key,
-			Label:   field.Label,
-			Example: field.Example,
-			Help:    field.Help,
-			Value:   current[field.Key],
-			Kind:    kind,
-			Options: radioOptions(ctx, field.Key, current, ports),
+			Key:         field.Key,
+			RestartNote: restartNote(field.Key, current),
+			URLWarning:  fieldWarning(field.Key, current),
+			Label:       field.Label,
+			Example:     field.Example,
+			Help:        field.Help,
+			Value:       current[field.Key],
+			Kind:        kind,
+			Options:     radioOptions(ctx, field.Key, current, ports),
 		})
 	}
 	return out
