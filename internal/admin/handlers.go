@@ -496,12 +496,12 @@ func (a *app) remoteSetupPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "request body is too large", http.StatusRequestEntityTooLarge)
 		return
 	}
-	if check.open {
-		a.setupPage(w, r, false, "", check.code)
+	if check.limited {
+		a.setupCodePage(w, http.StatusTooManyRequests, "Too many attempts. Wait a minute and try again.")
 		return
 	}
-	if check.wrong && !a.countSetupGuess(r) {
-		a.setupCodePage(w, http.StatusTooManyRequests, "Too many attempts. Wait a minute and try again.")
+	if check.open {
+		a.setupPage(w, r, false, "", check.code)
 		return
 	}
 	if check.wrong {
@@ -521,17 +521,6 @@ func (a *app) setupCodePage(w http.ResponseWriter, status int, msg string) {
 		Version: a.version,
 		Error:   msg,
 	})
-}
-
-// countSetupGuess records one wrong setup code from this address. It
-// reports false when the address has tried too often.
-func (a *app) countSetupGuess(r *http.Request) bool {
-	ip := remoteIP(r)
-	if !a.setupLim.start(ip) {
-		return false
-	}
-	a.setupLim.fail(ip)
-	return true
 }
 
 func (a *app) setup(w http.ResponseWriter, r *http.Request, local bool) {
@@ -554,7 +543,7 @@ func (a *app) setup(w http.ResponseWriter, r *http.Request, local bool) {
 			return
 		}
 		if !check.open {
-			if check.wrong && !a.countSetupGuess(r) {
+			if check.limited {
 				a.setupCodePage(w, http.StatusTooManyRequests, "Too many attempts. Wait a minute and try again.")
 				return
 			}

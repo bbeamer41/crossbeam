@@ -203,8 +203,21 @@ func TestSetupCodeGuessesAreLimited(t *testing.T) {
 	if last != http.StatusTooManyRequests {
 		t.Fatalf("after %d wrong codes status %d", maxFailures+1, last)
 	}
-	// Another address is not locked out, and the right code still works there.
+	// During the lockout, even the right code is refused from that address.
 	code := running.SetupCode(context.Background())
+	for _, form := range []url.Values{
+		{"code": {code}},
+		{"code": {code}, "password": {"test-password-1"}, "repeat": {"test-password-1"}},
+	} {
+		status, page := callPanel(t, running, false, http.MethodPost, "/setup", "192.0.2.10:40000", form, nil)
+		if status != http.StatusTooManyRequests || strings.Contains(page, "Repeat the password") {
+			t.Fatalf("locked address with right code %d %s", status, page)
+		}
+	}
+	if has, err := st.HasPassword(context.Background()); err != nil || has {
+		t.Fatalf("locked address changed password: has=%t err=%v", has, err)
+	}
+	// Another address is not locked out, and the right code still works there.
 	status, page := callPanel(t, running, false, http.MethodPost, "/setup", "192.0.2.11:40000", url.Values{"code": {code}}, nil)
 	if status != http.StatusOK || !strings.Contains(page, "Repeat the password") {
 		t.Fatalf("other address %d %s", status, page)

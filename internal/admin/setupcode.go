@@ -94,6 +94,7 @@ type remoteSetup struct {
 	wrong   bool
 	tooBig  bool
 	badForm bool
+	limited bool
 }
 
 // checkRemoteSetup reads the setup code a request from another computer
@@ -113,12 +114,22 @@ func (a *app) checkRemoteSetup(r *http.Request) remoteSetup {
 	if out.code == "" {
 		return out
 	}
+	// Reserve the attempt before comparing, so a locked address learns
+	// nothing from a further guess and concurrent guesses stay limited.
+	ip := remoteIP(r)
+	if !a.setupLim.start(ip) {
+		out.code = ""
+		out.limited = true
+		return out
+	}
 	code := a.activeSetupCode(r.Context())
 	if code != "" && setupCodeMatches(out.code, code) {
+		a.setupLim.cancel(ip)
 		out.open = true
 		out.code = code
 		return out
 	}
+	a.setupLim.fail(ip)
 	out.wrong = true
 	return out
 }
