@@ -48,7 +48,7 @@ const (
 	KeyFBBPeers       = "fbb.peers"
 
 	// DefaultTelnetListen is the telnet port a Direwolf and LinBPQ
-	// bulletin board opens, on every IPv4 interface.
+	// bulletin board opens.
 	DefaultTelnetListen = "0.0.0.0:8010"
 	// DefaultFBBListen is the forwarding port beside that telnet port.
 	DefaultFBBListen = "0.0.0.0:8011"
@@ -165,7 +165,7 @@ var Schema = append([]Field{
 		Key:      KeyTelnetListen,
 		Label:    "Telnet address",
 		Example:  "0.0.0.0:8010",
-		Help:     "The address for a keyboard session over telnet, written as host:port. The default, 0.0.0.0:8010, listens on every IPv4 interface. That is the telnet port used with Direwolf. Clear the box to turn telnet off. The session is readable text, with no encryption. The address is used the next time Crossbeam starts, after the callsign is saved.",
+		Help:     "The address for a keyboard session over telnet, written as host:port. The default, 0.0.0.0:8010, listens on every interface over IPv4 and IPv6. That is the telnet port used with Direwolf. Clear the box to turn telnet off. The session is readable text, with no encryption. The address is used the next time Crossbeam starts, after the callsign is saved.",
 		Kind:     KindLine,
 		Default:  DefaultTelnetListen,
 		MaxRunes: 256,
@@ -182,7 +182,7 @@ var Schema = append([]Field{
 		Key:      KeyFBBListen,
 		Label:    "Forwarding address",
 		Example:  "0.0.0.0:8011",
-		Help:     "The address for bulletin forwarding over TCP, written as host:port. The default, 0.0.0.0:8011, listens on every IPv4 interface. That is the forwarding port used beside the Direwolf telnet port. Clear the box to turn forwarding off. The session is the FBB bulletin exchange as readable text, without telnet commands. The address is used the next time Crossbeam starts, after the callsign is saved.",
+		Help:     "The address for bulletin forwarding over TCP, written as host:port. The default, 0.0.0.0:8011, listens on every interface over IPv4 and IPv6. That is the forwarding port used beside the Direwolf telnet port. Clear the box to turn forwarding off. The session is the FBB bulletin exchange as readable text, without telnet commands. The address is used the next time Crossbeam starts, after the callsign is saved.",
 		Kind:     KindLine,
 		Default:  DefaultFBBListen,
 		MaxRunes: 256,

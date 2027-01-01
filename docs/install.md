@@ -49,7 +49,7 @@ Graywolf's source for this version is <https://github.com/chrissnell/graywolf/ar
 
 Start Crossbeam, then set the sysop password on the first page in the browser.
 
-Removing the package leaves the state directory in place. Purging the package removes the `crossbeam` user and group and still leaves that directory. Installing the package again gives that directory, and the files inside it, to the new `crossbeam` user. Copy `/var/lib/crossbeam` first if you want to keep the database, the TLS key, and the settings, and put that copy back before the service starts. After a purge, add each operator to the new `crossbeam` group again. The package does not remember who was in the old group.
+Removing the package leaves the state directory in place. Purging the package removes the `crossbeam` user and group and still leaves that directory. Installing the package again gives that directory, and the files inside it, to the new `crossbeam` user. Copy `/var/lib/crossbeam` first if you want to keep the database, the TLS key, and the settings, and put that copy back before the service starts. The restored files must belong to the `crossbeam` user; see [Backup and restore](#backup-and-restore). After a purge, add each operator to the new `crossbeam` group again. The package does not remember who was in the old group.
 
 The unit in the package uses `/usr/bin/crossbeam`. Leave `deploy/crossbeam.service` where it is. Copying it to `/etc/systemd/system` would override the packaged unit, and that copy still expects `/usr/local/bin/crossbeam`.
 
@@ -62,6 +62,24 @@ sudo systemctl restart crossbeam
 ```
 
 `sudo apt upgrade` installs the newer Crossbeam and also upgrades every other pending package. The package does not restart the service, so restart it after that command too.
+
+## Backup and restore
+
+Stop Crossbeam before copying its state, so the database is not changing during the copy:
+
+```bash
+sudo systemctl stop crossbeam
+sudo cp -a /var/lib/crossbeam /root/crossbeam-backup
+sudo systemctl start crossbeam
+```
+
+The backup contains the TLS private key and the password hash, so keep it private. To restore a backup, stop Crossbeam and put the saved directory back at `/var/lib/crossbeam`. A copy restored with `sudo cp` can belong to root, and the service then cannot read it. Give the restored directory and everything in it to the `crossbeam` user, then start the service:
+
+```bash
+sudo chown -R crossbeam:crossbeam /var/lib/crossbeam
+sudo chmod 0700 /var/lib/crossbeam
+sudo systemctl start crossbeam
+```
 
 ## Password
 
@@ -117,7 +135,7 @@ crossbeam status --socket /run/crossbeam/crossbeam.sock
 
 On this computer, open [https://127.0.0.1:8443](https://127.0.0.1:8443). The certificate is self-signed, so the browser warns until you trust that fingerprint. The first page sets the sysop password. Later visits sign in with that password.
 
-The panel listens on every interface on port 8443. Another computer on the same network opens `https://` and the address of this computer, with that port. The first hour after that sign-in is `docs/start.md`: save the station callsign and write one bulletin.
+The panel listens on every interface on port 8443. Another computer on the same network opens `https://` and the address of this computer, with that port. See [ports.md](ports.md) for the firewall rules if another computer cannot reach it. The first hour after that sign-in is `docs/start.md`: save the station callsign and write one bulletin.
 
 When another program is already using port 8443, Crossbeam exits and the panel stays closed. The service tries again every 2 seconds. The log says `listen tcp 0.0.0.0:8443: bind: address already in use`. Stop the service, save a free port, and start it again:
 
@@ -127,7 +145,7 @@ sudo -u crossbeam crossbeam settings set admin.listen 0.0.0.0:8444 --state /var/
 sudo systemctl start crossbeam
 ```
 
-`0.0.0.0:8444` listens on every IPv4 interface. `[::]:8444` is the same choice for IPv6. On this computer, open [https://127.0.0.1:8444](https://127.0.0.1:8444). The port can be any number from 1 to 65535. When the panel is already open, change Panel address, save, and restart the service. The page stays on the old port until that restart.
+Both `0.0.0.0:8444` and `[::]:8444` listen on every interface over IPv4 and IPv6. See [ports.md](ports.md#ipv4-and-ipv6). On this computer, open [https://127.0.0.1:8444](https://127.0.0.1:8444). The port can be any number from 1 to 65535. When the panel is already open, change Panel address, save, and restart the service. The page stays on the old port until that restart.
 
 To choose one address instead of every interface:
 
@@ -167,7 +185,7 @@ sudo systemctl restart crossbeam
 
 ## Telnet and FBB TCP
 
-Telnet and forwarding listen on every IPv4 interface after the callsign is saved and the service is restarted. Telnet is port 8010. Forwarding is port 8011. Those are the ports a Direwolf bulletin board uses. The bytes are cleartext. Clear an address to turn that port off. Details are in `docs/peers.md`.
+Telnet and forwarding listen on every interface over IPv4 and IPv6 after the callsign is saved and the service is restarted. Telnet is port 8010. Forwarding is port 8011. Those are the ports a Direwolf bulletin board uses. The bytes are cleartext. Clear an address to turn that port off. Peer forwarding trusts the peer's IP address, so use it on a trusted LAN or VPN only. Details are in `docs/peers.md`, and firewall rules are in [ports.md](ports.md).
 
 ```bash
 sudo -u crossbeam crossbeam settings set telnet.listen 0.0.0.0:8010 --state /var/lib/crossbeam
