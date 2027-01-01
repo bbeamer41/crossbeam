@@ -17,7 +17,7 @@
 <a class="brand" href="/">
 <span class="brand-lockup">
 <span class="brand-full">{{if .Callsign}}{{.Callsign}}{{else}}Crossbeam{{end}}</span>
-<span class="brand-station">{{.Station}}</span>
+{{if .Callsign}}{{if and .Station (ne .Station .Callsign)}}<span class="brand-station">{{.Station}}</span>{{end}}{{else if and .Station (ne .Station "Crossbeam")}}<span class="brand-station">{{.Station}}</span>{{end}}
 </span>
 </a>
 <button type="button" id="theme-toggle" class="theme-toggle" aria-pressed="true">Dark mode</button>
@@ -85,7 +85,14 @@
 {{end}}
 {{if eq .Kind "settings"}}
 <h1>Settings</h1>
-{{if .Starting}}<p class="lede">Save your callsign first. An empty box leaves that part off, and the faint text is an example. The i beside a box explains it.</p>{{else}}<p class="lede">Every setting is on this page. An empty box leaves that part off, and the faint text is an example. The i beside a box explains it.</p>{{end}}
+{{if .Saved}}<p class="saved" role="status">Settings saved.</p>{{end}}
+{{if .Start.Restart}}<div class="warn" role="status" id="restart-needed">
+<p><strong>Restart needed.</strong> Crossbeam will use the saved changes to {{range $i, $name := .Start.Restart}}{{if $i}}, {{end}}{{$name}}{{end}} after it restarts.</p>
+<p>{{template "restart-help" .}}</p>
+</div>{{end}}
+{{if .Starting}}<p class="lede">Save your callsign first. Open Advanced for the other settings. An empty box leaves that part off, and the faint text is an example. The i beside a box explains it.</p>{{else}}<p class="lede">Every setting is on this page. The main settings are first, and the others are under Advanced. An empty box leaves that part off, and the faint text is an example. The i beside a box explains it.</p>{{end}}
+{{if .Starting}}<p class="help">Telnet on port 8010 and bulletin forwarding on port 8011 are already filled in by default. To turn either one off, open Advanced and clear its address.</p>{{end}}
+{{if .RadioStatus}}<p class="{{if .RadioOK}}help{{else}}error{{end}}" role="status">{{$.RadioStatus}}</p>{{end}}
 {{if .RadioNext}}
 <section class="start">
 <h2>Turn on the radio</h2>
@@ -100,49 +107,38 @@
 {{end}}
 <form method="post" action="/settings">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-{{range .Fields}}
+{{range .EssentialFields}}
 {{if eq .Key "station.callsign"}}<h2 class="group">This station</h2>{{end}}
 {{if eq .Key "admin.listen"}}<h2 class="group">This panel</h2>{{end}}
 {{if eq .Key "link.listen"}}<h2 class="group">Packet link</h2>{{end}}
 {{if eq .Key "kiss.tnc"}}<h2 class="group">Radio modem</h2>{{end}}
-{{if eq .Key "radio.model"}}<h2 class="group">Radio dial</h2>{{if $.RadioStatus}}<p class="{{if $.RadioOK}}help{{else}}error{{end}}" role="status">{{$.RadioStatus}}</p>{{end}}{{end}}
+{{if eq .Key "radio.model"}}<h2 class="group">Radio dial</h2>{{end}}
 {{if eq .Key "telnet.listen"}}<h2 class="group">Telnet</h2>{{end}}
 {{if eq .Key "fbb.listen"}}<h2 class="group">Bulletin forwarding</h2>{{end}}
 {{if eq .Key "bulletin.to"}}<h2 class="group">Bulletins</h2>{{end}}
 {{if eq .Key "nomad.pages"}}<h2 class="group">NomadNet pages</h2>{{end}}
 {{if eq .Key "mesh.device"}}<h2 class="group">MeshCore</h2>{{end}}
 {{if eq .Key "ai.enabled"}}<h2 class="group">AI assistant</h2>{{end}}
-<div class="field{{if eq .Kind "bool"}} check{{end}}">
-{{if eq .Kind "bool"}}
-<input type="hidden" name="{{.Key}}" value="false">
-<input id="field-{{.Key}}" name="{{.Key}}" type="checkbox" value="true"{{if eq .Value "true"}} checked{{end}}>
-<div class="check-copy">
-<label for="field-{{.Key}}">{{.Label}}</label>
-<p class="setting-key">{{.Key}}</p>
-</div>
-{{else}}
-<label for="field-{{.Key}}">{{.Label}}</label>
-<p class="setting-key">{{.Key}}</p>
-{{if and (eq .Key "ai.url") $.URLWarning}}<p class="warn" role="status">{{$.URLWarning}}</p>{{end}}
-<div class="entry">
-{{if .Options}}
-<select id="field-{{.Key}}" name="{{.Key}}">
-{{$field := .}}
-{{range $field.Options}}
-<option value="{{.Value}}"{{if eq .Value $field.Value}} selected{{end}}>{{.Label}}</option>
+{{template "setting-field" .}}
 {{end}}
-</select>
-{{else}}
-<input id="field-{{.Key}}" name="{{.Key}}" type="text" value="{{.Value}}"{{if .Example}} placeholder="{{.Example}}"{{end}} autocomplete="off">
+<details class="advanced-settings"{{if .AdvancedOpen}} open{{end}}>
+<summary>Advanced</summary>
+<p class="help">These settings are optional for the first hour. Their current values are kept when you save, whether this section is open or closed.</p>
+{{range .AdvancedFields}}
+{{if eq .Key "station.callsign"}}<h2 class="group">This station</h2>{{end}}
+{{if eq .Key "admin.listen"}}<h2 class="group">This panel</h2>{{end}}
+{{if eq .Key "link.listen"}}<h2 class="group">Packet link</h2>{{end}}
+{{if eq .Key "kiss.tnc"}}<h2 class="group">Radio modem</h2>{{end}}
+{{if eq .Key "radio.model"}}<h2 class="group">Radio dial</h2>{{end}}
+{{if eq .Key "telnet.listen"}}<h2 class="group">Telnet</h2>{{end}}
+{{if eq .Key "fbb.listen"}}<h2 class="group">Bulletin forwarding</h2>{{end}}
+{{if eq .Key "bulletin.to"}}<h2 class="group">Bulletins</h2>{{end}}
+{{if eq .Key "nomad.pages"}}<h2 class="group">NomadNet pages</h2>{{end}}
+{{if eq .Key "mesh.device"}}<h2 class="group">MeshCore</h2>{{end}}
+{{if eq .Key "ai.enabled"}}<h2 class="group">AI assistant</h2>{{end}}
+{{template "setting-field" .}}
 {{end}}
-{{end}}
-<details class="about">
-<summary aria-label="About {{.Label}}"><span aria-hidden="true">i</span></summary>
-<p>{{.Help}}</p>
 </details>
-{{if ne .Kind "bool"}}</div>{{end}}
-</div>
-{{end}}
 <button type="submit">Save settings</button>
 </form>
 <section class="senders" id="devices">
@@ -288,15 +284,22 @@
 {{if eq .Kind "articles"}}
 <h1>Bulletins</h1>
 {{range .Sessions}}<p class="connected">{{.}}</p>{{end}}
-{{if .Starting}}
+{{if and .Start.Restart (not .Start.Show)}}<div class="warn" role="status" id="restart-needed">
+<p><strong>Restart needed.</strong> Crossbeam will use the saved changes to {{range $i, $name := .Start.Restart}}{{if $i}}, {{end}}{{$name}}{{end}} after it restarts.</p>
+<p>{{template "restart-help" .}}</p>
+</div>{{end}}
+{{if .Start.Show}}
 <section class="start">
 <h2>Start here</h2>
-<ol>
-<li>Open <a href="/settings">Settings</a> and save your callsign. That is the address of this station.</li>
-<li>Choose <a href="/compose">Compose</a> and save one bulletin.</li>
-<li>Open <a href="/prompt">Prompt</a> and type LIST, then READ and a number, then BYE. A caller types those same words.</li>
+<ol class="checklist">
+<li>{{if .Start.Password}}<span class="step-done">Done:</span> The sysop password is set.{{else}}<strong>To do:</strong> Set the sysop password. It is the only login for this panel.{{end}}</li>
+<li>{{if .Start.Callsign}}<span class="step-done">Done:</span> Your callsign is saved.{{else}}<strong>To do:</strong> Open <a href="/settings">Settings</a> and save your callsign. That is the address of this station.{{end}}</li>
+<li>{{if .Start.Bulletin}}<span class="step-done">Done:</span> A bulletin is on the board.{{else}}<strong>To do:</strong> Choose <a href="/compose">Compose</a> and save one bulletin. The radio wizard opens after the callsign and one bulletin are saved.{{end}}</li>
+<li>{{if .Start.Restart}}<strong>To do:</strong> Restart Crossbeam to use the saved changes to {{range $i, $name := .Start.Restart}}{{if $i}}, {{end}}{{$name}}{{end}}. {{template "restart-help" .}}{{else if .Start.Callsign}}<span class="step-done">Done:</span> No settings are waiting for a restart.{{else}}After saving your callsign, restart Crossbeam to open the connections: <code>sudo systemctl restart crossbeam</code>.{{end}}</li>
+<li>{{if .Start.Radio}}<span class="step-done">{{if or .Start.RadioOff .Start.RadioSerial}}Set:{{else}}Done:{{end}}</span> {{if .Start.RadioOff}}The radio is off because Modem address is empty. This station can finish without a radio.{{else if .Start.RadioSerial}}The serial modem address is saved.{{else}}The radio modem answers.{{end}}{{else}}<strong>To do:</strong> Set up the radio. {{if .WizardOffer}}<a href="/radio">Open the radio wizard</a> to set up Graywolf.{{else}}After you save your callsign and one bulletin, the Radio menu opens the wizard for Graywolf.{{end}} You can also use another KISS modem, or clear Modem address in <a href="/settings">Settings</a> to use this station without a radio.{{end}}</li>
+<li>Optional: Open <a href="/prompt">Prompt</a> and type LIST, then READ and a number, then BYE. A caller types those same words.</li>
 </ol>
-<p class="help">Telnet on port 8010, forwarding on port 8011, and TCP KISS on 127.0.0.1:8001 are already filled in. They open after you save the callsign and restart. Clear a box to turn that part off. The radio stays quiet until Graywolf is listening, and AGW on 0.0.0.0:8000 is turned on in Graywolf.</p>
+<p class="help">By default, telnet uses port 8010, forwarding uses port 8011, and TCP KISS uses 127.0.0.1:8001. They open after you save the callsign and restart. Clear a box in Settings to turn that part off. The radio stays quiet until Graywolf is listening, and AGW on 0.0.0.0:8000 is turned on in Graywolf.</p>
 </section>
 {{end}}
 {{if .RadioNext}}
@@ -552,3 +555,38 @@
 </body>
 </html>
 {{end}}
+
+{{define "setting-field"}}
+<div class="field{{if eq .Kind "bool"}} check{{end}}">
+{{if eq .Kind "bool"}}
+<input type="hidden" name="{{.Key}}" value="false">
+<input id="field-{{.Key}}" name="{{.Key}}" type="checkbox" value="true"{{if eq .Value "true"}} checked{{end}}>
+<div class="check-copy">
+<label for="field-{{.Key}}">{{.Label}}</label>
+<p class="setting-key">{{.Key}}{{if .RestartNote}} <span class="restart-note">· {{.RestartNote}}</span>{{end}}</p>
+</div>
+{{else}}
+<label for="field-{{.Key}}">{{.Label}}</label>
+<p class="setting-key">{{.Key}}{{if .RestartNote}} <span class="restart-note">· {{.RestartNote}}</span>{{end}}</p>
+{{if and (eq .Key "ai.url") .URLWarning}}<p class="warn" role="status">{{.URLWarning}}</p>{{end}}
+<div class="entry">
+{{if .Options}}
+<select id="field-{{.Key}}" name="{{.Key}}">
+{{$field := .}}
+{{range $field.Options}}
+<option value="{{.Value}}"{{if eq .Value $field.Value}} selected{{end}}>{{.Label}}</option>
+{{end}}
+</select>
+{{else}}
+<input id="field-{{.Key}}" name="{{.Key}}" type="text" value="{{.Value}}"{{if .Example}} placeholder="{{.Example}}"{{end}} autocomplete="off">
+{{end}}
+{{end}}
+<details class="about">
+<summary aria-label="About {{.Label}}"><span aria-hidden="true">i</span></summary>
+<p>{{.Help}}</p>
+</details>
+{{if ne .Kind "bool"}}</div>{{end}}
+</div>
+{{end}}
+
+{{define "restart-help"}}Run <code>sudo systemctl restart crossbeam</code> on the computer running Crossbeam. If you started Crossbeam yourself in a terminal, press Ctrl+C there and start <code>crossbeam serve</code> again.{{if .Start.PanelChanged}} The panel address changed, so open the new address after the restart. If you left it empty, the panel uses port 8443.{{end}} Restarting disconnects any station that is connected.{{end}}

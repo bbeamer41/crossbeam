@@ -8,6 +8,8 @@ The state directory is not a setting either. Pass it as `--state`. The database,
 
 A change to `admin.listen`, `admin.public`, `link.listen`, `link.peers`, `kiss.tnc`, `telnet.listen`, `telnet.peers`, `fbb.listen`, `fbb.peers`, or `mesh.device` is saved immediately and used the next time `crossbeam serve` starts. The running panel keeps the address it already bound. The running link keeps the peers, the TNC address, and the TCP ports it already resolved. The running MeshCore port stays the one opened at start.
 
+The packet link, the modem, telnet, and bulletin forwarding also read `station.callsign` when they start. MeshCore reads that callsign, or `station.name` when there is no callsign, when it starts. The panel shows a saved callsign and station name immediately. The radio wizard can apply a new modem address without a restart.
+
 A change to any `ai.` setting applies to the next AI question. The API key is not a setting. It is saved with `crossbeam ai key` in the file `ai-key` in the state directory, mode `0600`, and it is never shown on the panel, by `crossbeam settings`, or in a log.
 
 A change to `radio.model`, `radio.device`, `radio.frequency`, or `radio.mode` is applied when it is saved. `crossbeam serve` applies it again at startup. An empty `radio.model` leaves the radio alone.
@@ -16,7 +18,7 @@ A change to `radio.model`, `radio.device`, `radio.frequency`, or `radio.mode` is
 
 Your amateur callsign. Compose uses it when the author box is empty. The packet link, the radio modem, telnet, and bulletin forwarding use it as the address of this station. When one of those is turned on, it has to be an AX.25 callsign, with an optional SSID such as N0CALL-1. N0CALL in the example is a placeholder. Type the callsign on your license.
 
-One line, at most 64 runes. It may stay empty until you type it. Telnet and forwarding stay closed until the value is an AX.25 callsign. A value that is not a callsign is rejected while `link.listen`, `kiss.tnc`, `telnet.listen`, or `fbb.listen` is filled in. An optional SSID looks like `N0CALL-1`.
+The callsign is saved in uppercase, from the panel, the API, and the command. One line, at most 64 runes. It may stay empty until you type it. Telnet and forwarding stay closed until the value is an AX.25 callsign. A value that is not a callsign is rejected while `link.listen`, `kiss.tnc`, `telnet.listen`, or `fbb.listen` is filled in. An optional SSID looks like `N0CALL-1`.
 
 ## station.name
 

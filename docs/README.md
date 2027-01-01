@@ -37,6 +37,7 @@ A station that connects types `?`, then `LIST`, then `READ 1`, then `BYE`. `?` a
 | --- | --- |
 | Ports and firewall rules | [ports.md](ports.md) |
 | Something is not working | [troubleshooting.md](troubleshooting.md) |
+| Testing packet connections between two stations without a radio | [bench-test.md](bench-test.md) |
 | The pages you use after the first bulletin | [panel.md](panel.md) |
 | Every setting, with the explanation from the panel | [settings.md](settings.md) |
 | A MeshCore or Reticulum user pinned to a callsign | [identity.md](identity.md) |

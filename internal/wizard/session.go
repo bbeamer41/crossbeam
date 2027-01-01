@@ -95,6 +95,9 @@ type Session struct {
 	audioSound   string
 	inputAdded   bool
 	outputAdded  bool
+	inputDev     graywolf.AudioDevice
+	outputDev    graywolf.AudioDevice
+	channelRow   graywolf.Channel
 }
 
 // NewSession starts from a classification. Nothing is written.
@@ -117,6 +120,8 @@ func (s *Session) ResumeFrom(prev *Session) {
 	s.kissDone, s.kissMsg = prev.kissDone, prev.kissMsg
 	s.InputID, s.OutputID, s.ChannelID = prev.InputID, prev.OutputID, prev.ChannelID
 	s.inputAdded, s.outputAdded = prev.inputAdded, prev.outputAdded
+	s.inputDev, s.outputDev = prev.inputDev, prev.outputDev
+	s.channelRow = prev.channelRow
 	s.Sound, s.PTT = prev.Sound, prev.PTT
 	if s.Client == nil {
 		s.Client = prev.Client
@@ -357,18 +362,14 @@ func (s *Session) applyAudio(ctx context.Context, form Form, hooks Hooks) (strin
 	if err := s.needClient(); err != nil {
 		return "", err
 	}
-	if s.audioDone {
-		want := strings.TrimSpace(form.Sound)
-		if want != "" && want != s.audioSound && want != s.Sound.Label {
-			return "", fmt.Errorf("Graywolf already has %s as the sound device from an earlier confirm. This step cannot change it to another device. Change it in Graywolf if needed. Nothing was changed.", soundLabel(s.Sound))
-		}
+	if s.audioDone && !soundChanged(form.Sound, s.audioSound, s.Sound.Label) {
 		return "The sound device was already added to Graywolf. " + s.audioMsg + " It was not added again.", nil
 	}
 	sound, err := s.pickSound(form.Sound)
 	if err != nil {
 		return "", err
 	}
-	if (s.inputAdded || s.outputAdded) && sound.Path != s.audioSound {
+	if (s.inputAdded || s.outputAdded) && sound.Path != s.audioSound && !s.audioDone {
 		return "", fmt.Errorf("Graywolf already has part of %s from an earlier try. Choose that sound device again. Nothing was changed.", s.audioSound)
 	}
 	ptt := PlanPTT(sound, s.catPort(), nil)
@@ -381,9 +382,10 @@ func (s *Session) applyAudio(ctx context.Context, form Form, hooks Hooks) (strin
 	if s.audioDone {
 		return "The sound device was already added to Graywolf. " + s.audioMsg + " It was not added again.", nil
 	}
+	changed := false
 	if !s.inputAdded {
 		inID, err := s.Client.AddAudio(ctx, graywolf.AudioRequest{
-			Name: "Packet input", Direction: "input", SourceType: "soundcard",
+			Name: audioInputName, Direction: "input", SourceType: "soundcard",
 			DevicePath: sound.Path, SampleRate: 48000, Channels: 1, Format: "s16",
 		})
 		if err != nil {
@@ -392,10 +394,20 @@ func (s *Session) applyAudio(ctx context.Context, form Form, hooks Hooks) (strin
 		s.InputID = inID
 		s.inputAdded = true
 		s.audioSound = sound.Path
+		s.inputDev = graywolf.AudioDevice{
+			ID: inID, Name: audioInputName, Direction: "input", SourceType: "soundcard",
+			DevicePath: sound.Path, SampleRate: 48000, Channels: 1, Format: "s16",
+		}
+	} else if s.inputDev.DevicePath != sound.Path {
+		if err := s.Client.UpdateAudio(ctx, s.InputID, audioUpdate(s.inputDev, sound.Path)); err != nil {
+			return "", stopGraywolf(err)
+		}
+		changed = true
+		s.inputDev.DevicePath = sound.Path
 	}
 	if !s.outputAdded {
 		outID, err := s.Client.AddAudio(ctx, graywolf.AudioRequest{
-			Name: "Packet output", Direction: "output", SourceType: "soundcard",
+			Name: audioOutputName, Direction: "output", SourceType: "soundcard",
 			DevicePath: sound.Path, SampleRate: 48000, Channels: 1, Format: "s16",
 		})
 		if err != nil {
@@ -403,13 +415,51 @@ func (s *Session) applyAudio(ctx context.Context, form Form, hooks Hooks) (strin
 		}
 		s.OutputID = outID
 		s.outputAdded = true
+		s.outputDev = graywolf.AudioDevice{
+			ID: outID, Name: audioOutputName, Direction: "output", SourceType: "soundcard",
+			DevicePath: sound.Path, SampleRate: 48000, Channels: 1, Format: "s16",
+		}
+	} else if s.outputDev.DevicePath != sound.Path {
+		if err := s.Client.UpdateAudio(ctx, s.OutputID, audioUpdate(s.outputDev, sound.Path)); err != nil {
+			return "", stopGraywolf(err)
+		}
+		changed = true
+		s.outputDev.DevicePath = sound.Path
 	}
+	moved := s.audioDone && s.audioSound != sound.Path
 	s.Sound = sound
 	s.PTT = ptt
 	s.audioSound = sound.Path
 	s.audioDone = true
 	s.audioMsg = "Graywolf will use " + soundLabel(sound) + " for audio input and output. " + ptt.Note
+	if moved || changed {
+		// The channel, PTT, and KISS listen are checked again against
+		// Graywolf on their own steps, so a new sound device is followed.
+		s.channelDone, s.pttDone, s.kissDone = false, false, false
+		return "Graywolf now uses " + soundLabel(sound) + " for the sound devices it already had. " + s.audioMsg + " No second copy was added.", nil
+	}
 	return s.audioMsg, nil
+}
+
+// soundChanged reports whether the operator picked a sound device other
+// than the one already confirmed. An empty choice keeps that device.
+func soundChanged(want, path, label string) bool {
+	want = strings.TrimSpace(want)
+	return want != "" && want != path && want != label
+}
+
+const (
+	audioInputName  = "Packet input"
+	audioOutputName = "Packet output"
+	channelName     = "Packet"
+)
+
+// audioUpdate is the listed row with only its device path changed.
+func audioUpdate(dev graywolf.AudioDevice, path string) graywolf.AudioRequest {
+	return graywolf.AudioRequest{
+		Name: dev.Name, Direction: dev.Direction, SourceType: dev.SourceType, DevicePath: path,
+		SampleRate: dev.SampleRate, Channels: dev.Channels, Format: dev.Format, GainDB: dev.GainDB,
+	}
 }
 
 func (s *Session) applyChannel(ctx context.Context, hooks Hooks) (string, error) {
@@ -427,6 +477,15 @@ func (s *Session) applyChannel(ctx context.Context, hooks Hooks) (string, error)
 		return "", stopGraywolf(err)
 	}
 	if found {
+		row := s.channelRow
+		if row.InputDeviceID == nil || *row.InputDeviceID != s.InputID || row.OutputDeviceID != s.OutputID {
+			if err := s.Client.BindChannel(ctx, row, s.InputID, s.OutputID); err != nil {
+				return "", stopGraywolf(err)
+			}
+			in := s.InputID
+			s.channelRow.InputDeviceID, s.channelRow.OutputDeviceID = &in, s.OutputID
+			return "The channel Graywolf already had now uses the sound devices from the sound step. " + s.channelMsg + " It was not added again.", nil
+		}
 		return "The channel was already added to Graywolf. " + s.channelMsg + " It was not added again.", nil
 	}
 	enabled := true
@@ -454,18 +513,27 @@ func (s *Session) applyPTT(ctx context.Context, hooks Hooks) (string, error) {
 	if s.pttDone {
 		return "PTT was already saved in Graywolf. " + s.pttMsg + " It was not saved again.", nil
 	}
-	found, err := s.adoptPTT(ctx)
-	if err != nil {
-		return "", stopGraywolf(err)
-	}
-	if found {
-		return "PTT was already saved in Graywolf. " + s.pttMsg + " It was not saved again.", nil
-	}
 	if s.PTT.Method == "" {
 		s.PTT = PlanPTT(s.Sound, s.catPort(), nil)
 	}
 	if s.PTT.Method == "" || (s.PTT.Device != "" && s.PTT.Device == s.catPort()) {
 		return "", fmt.Errorf("Graywolf and hamlib would use the same serial device. Nothing was changed.")
+	}
+	row, found, err := s.adoptPTT(ctx)
+	if err != nil {
+		return "", stopGraywolf(err)
+	}
+	if found {
+		if row.Method != s.PTT.Method || (s.PTT.Device != "" && row.DevicePath != s.PTT.Device) || row.GPIOPin != s.PTT.GPIO {
+			err := s.Client.UpdatePTT(ctx, row, graywolf.PTTRequest{
+				ChannelID: s.ChannelID, Method: s.PTT.Method, DevicePath: s.PTT.Device, GPIOPin: s.PTT.GPIO,
+			})
+			if err != nil {
+				return "", stopGraywolf(err)
+			}
+			return "PTT in Graywolf now matches the sound device from the sound step. " + s.pttMsg + " It was not saved again.", nil
+		}
+		return "PTT was already saved in Graywolf. " + s.pttMsg + " It was not saved again.", nil
 	}
 	err = s.Client.SetPTT(ctx, graywolf.PTTRequest{
 		ChannelID: s.ChannelID, Method: s.PTT.Method, DevicePath: s.PTT.Device, GPIOPin: s.PTT.GPIO,
@@ -485,9 +553,14 @@ func (s *Session) applyKissGW(ctx context.Context, hooks Hooks) (string, error) 
 	if s.kissDone {
 		return "The KISS listen was already saved in Graywolf. " + s.kissMsg + " It was not saved again.", nil
 	}
-	found, err := s.adoptKISS(ctx)
+	row, found, err := s.adoptKISS(ctx)
 	if err != nil {
 		return "", stopGraywolf(err)
+	}
+	if found && s.ChannelID != 0 && row.Channel != s.ChannelID {
+		if err := s.Client.PointKISS(ctx, row, s.ChannelID); err != nil {
+			return "", stopGraywolf(err)
+		}
 	}
 	if !found {
 		enabled := true
@@ -513,34 +586,57 @@ func (s *Session) applyKissGW(ctx context.Context, hooks Hooks) (string, error) 
 	return s.kissMsg, nil
 }
 
-// adoptAudio keeps a sound device Graywolf already has for this path.
-// A restart has no in-memory flags, and posting the same device again
-// would add a second copy.
+// adoptAudio finds the sound devices the wizard already put in Graywolf.
+// It looks for the names the wizard gives them, "Packet input" and
+// "Packet output", so a device is found again even when its path
+// changed, for example when the operator picks another sound device on
+// a later run. A row with the same path and direction also counts, for
+// a device that was renamed. The lowest id wins when Graywolf already
+// has duplicates. A restart has no in-memory flags, and posting the
+// same device again would add a second copy.
 func (s *Session) adoptAudio(ctx context.Context, sound Sound, ptt PTT) error {
 	list, err := s.Client.ListAudio(ctx)
 	if err != nil {
 		return err
 	}
-	for _, dev := range list {
-		if dev.ID == 0 || dev.DevicePath != sound.Path {
-			continue
+	pick := func(name, direction string) (graywolf.AudioDevice, bool) {
+		var best graywolf.AudioDevice
+		found := false
+		for _, dev := range list {
+			if dev.ID == 0 || dev.Direction != direction || dev.Name != name {
+				continue
+			}
+			if !found || dev.ID < best.ID {
+				best, found = dev, true
+			}
 		}
-		switch dev.Direction {
-		case "input":
-			if !s.inputAdded {
-				s.InputID = dev.ID
-				s.inputAdded = true
-				s.audioSound = sound.Path
+		if found {
+			return best, true
+		}
+		for _, dev := range list {
+			if dev.ID == 0 || dev.Direction != direction || dev.DevicePath != sound.Path {
+				continue
 			}
-		case "output":
-			if !s.outputAdded {
-				s.OutputID = dev.ID
-				s.outputAdded = true
-				s.audioSound = sound.Path
+			if !found || dev.ID < best.ID {
+				best, found = dev, true
 			}
+		}
+		return best, found
+	}
+	if dev, ok := pick(audioInputName, "input"); ok {
+		s.InputID, s.inputAdded, s.inputDev = dev.ID, true, dev
+	}
+	if dev, ok := pick(audioOutputName, "output"); ok {
+		s.OutputID, s.outputAdded, s.outputDev = dev.ID, true, dev
+	}
+	if s.audioSound == "" && !s.audioDone {
+		if s.inputAdded {
+			s.audioSound = s.inputDev.DevicePath
+		} else if s.outputAdded {
+			s.audioSound = s.outputDev.DevicePath
 		}
 	}
-	if s.inputAdded && s.outputAdded {
+	if s.inputAdded && s.outputAdded && s.inputDev.DevicePath == sound.Path && s.outputDev.DevicePath == sound.Path {
 		s.Sound = sound
 		s.PTT = ptt
 		s.audioSound = sound.Path
@@ -557,54 +653,70 @@ func (s *Session) adoptChannel(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	// The channel named "Packet" is the one the wizard adds. It counts
+	// even when it is bound to other sound devices; applyChannel then
+	// points it at the devices from the sound step.
+	var best graywolf.Channel
 	for _, ch := range list {
-		if ch.ID == 0 || ch.InputDeviceID == nil || *ch.InputDeviceID != s.InputID || ch.OutputDeviceID != s.OutputID {
+		if ch.ID == 0 || ch.Name != channelName {
 			continue
 		}
-		if ch.BitRate != 0 && ch.BitRate != 1200 {
-			continue
+		if best.ID == 0 || ch.ID < best.ID {
+			best = ch
 		}
-		s.ChannelID = ch.ID
-		s.channelDone = true
-		s.channelMsg = "Graywolf has an AFSK channel at 1200 baud, mark 1200 Hz, space 2200 Hz. 9600 baud is not used."
-		return true, nil
 	}
-	return false, nil
+	if best.ID == 0 {
+		for _, ch := range list {
+			if ch.ID == 0 || ch.InputDeviceID == nil || *ch.InputDeviceID != s.InputID || ch.OutputDeviceID != s.OutputID {
+				continue
+			}
+			if ch.BitRate != 0 && ch.BitRate != 1200 {
+				continue
+			}
+			best = ch
+			break
+		}
+	}
+	if best.ID == 0 {
+		return false, nil
+	}
+	s.ChannelID = best.ID
+	s.channelRow = best
+	s.channelDone = true
+	s.channelMsg = "Graywolf has an AFSK channel at 1200 baud, mark 1200 Hz, space 2200 Hz. 9600 baud is not used."
+	return true, nil
 }
 
 // adoptPTT keeps the PTT row already saved for this channel.
-func (s *Session) adoptPTT(ctx context.Context) (bool, error) {
+func (s *Session) adoptPTT(ctx context.Context) (graywolf.PTTConfig, bool, error) {
 	list, err := s.Client.ListPTT(ctx)
 	if err != nil {
-		return false, err
+		return graywolf.PTTConfig{}, false, err
 	}
 	for _, row := range list {
 		if row.ChannelID != s.ChannelID || s.ChannelID == 0 {
 			continue
 		}
 		s.pttDone = true
-		if s.PTT.Method == "" {
-			s.PTT = PlanPTT(s.Sound, s.catPort(), nil)
-		}
 		s.pttMsg = "Graywolf PTT is " + s.PTT.Method + ". " + s.PTT.Note + " The radio was not keyed."
-		return true, nil
+		return row, true, nil
 	}
-	return false, nil
+	return graywolf.PTTConfig{}, false, nil
 }
 
 // adoptKISS reports whether Graywolf already listens for TCP KISS on
 // port 8001. Posting that listener again makes Graywolf return 500.
-func (s *Session) adoptKISS(ctx context.Context) (bool, error) {
+func (s *Session) adoptKISS(ctx context.Context) (graywolf.KISSConfig, bool, error) {
 	list, err := s.Client.ListKISS(ctx)
 	if err != nil {
-		return false, err
+		return graywolf.KISSConfig{}, false, err
 	}
 	for _, row := range list {
 		if row.Type == "tcp" && row.TCPPort == 8001 {
-			return true, nil
+			return row, true, nil
 		}
 	}
-	return false, nil
+	return graywolf.KISSConfig{}, false, nil
 }
 
 func (s *Session) applyModem(ctx context.Context, hooks Hooks, addr string) (string, error) {

@@ -13,7 +13,7 @@ You do not need to open a firewall port or forward a port on your router to set 
 | 8080/TCP | Graywolf web page | `0.0.0.0:8080`, once Graywolf starts | Graywolf's HTTP setup page, which the Crossbeam radio wizard uses on the same computer. The connection is not encrypted. | Usually no firewall rule is needed. For access from another computer, allow only a trusted LAN or VPN and set Graywolf's password first. |
 | 8001/TCP | Graywolf KISS | `127.0.0.1:8001` when the radio wizard sets it up | Crossbeam connects here, using `kiss.tnc`, to send and receive packets. Crossbeam itself does not listen on this port. | This computer only. Do not open it in the firewall. |
 | 8000/TCP | Graywolf AGW | Off. Graywolf suggests `0.0.0.0:8000` | An optional interface for other programs that use AGW. Crossbeam does not use it. | Leave it off unless another program needs it. Then use `127.0.0.1:8000` or allow only trusted computers. |
-| A free port chosen at start, TCP | Hamlib `rigctld` | `127.0.0.1`, when a radio is chosen under Radio dial | Crossbeam uses it to set the radio's frequency and mode. | This computer only. |
+| A free port chosen at start, TCP | Hamlib `rigctld` | `127.0.0.1`, when a radio is chosen under **Radio dial** in **Advanced** on the Settings page | Crossbeam uses it to set the radio's frequency and mode. | This computer only. |
 
 The command line uses local Unix sockets, not network ports: `/run/crossbeam/crossbeam.sock`, `/run/crossbeam/terminal.sock`, and `/run/crossbeam/ai.sock`. MCP uses standard input and output and opens no port.
 
@@ -22,6 +22,8 @@ Crossbeam also connects out to the peer stations you list and to download FCC li
 ## IPv4 and IPv6
 
 On Linux with IPv6 available, a wildcard address such as `0.0.0.0:8010` or `[::]:8010` accepts both IPv4 and IPv6 connections. This applies to the panel, telnet, FBB, and AX/UDP. If IPv6 is not available, a listener set to `0.0.0.0` falls back to IPv4. The log can show `telnet [::]:8010` even when the saved setting is `0.0.0.0:8010`.
+
+In the panel, **Panel address**, **Telnet address**, **Forwarding address**, and the AX/UDP link and peer settings are under **Advanced** on the Settings page.
 
 To accept connections only from this computer, use `127.0.0.1` and the port. To accept them on one network only, use this computer's address on that network, such as `192.168.1.20:8010`. Clear `telnet.listen`, `fbb.listen`, or `link.listen` to turn that port off. Restart Crossbeam after changing a listening address.
 
@@ -53,7 +55,7 @@ sudo ufw allow from 192.168.1.21 to any port 8011 proto tcp
 sudo ufw allow from 192.168.1.21 to any port 10093 proto udp
 ```
 
-A firewall rule does not make that computer a peer. Also add it to the matching peer list in Crossbeam, such as `fbb.peers` set to `W1AW-1@192.168.1.21:8011`, and restart Crossbeam.
+A firewall rule does not make that computer a peer. Also add it to the matching peer list under **Advanced** on the Settings page, such as `fbb.peers` set to `W1AW-1@192.168.1.21:8011`, and restart Crossbeam.
 
 For Tailscale, allow one VPN computer by its Tailscale address:
 

@@ -61,11 +61,13 @@ On **Set the sysop password**, type a password in both boxes and press **Save pa
 
 ## 4. Save your callsign and restart
 
-Open **Settings**. Type the callsign on your license in **Callsign**, in capitals, such as `N0CALL`. `N0CALL` is only a placeholder. Leave the other settings as they are and press **Save settings**.
+The panel's **Bulletins** page lists the setup steps under **Start here**.
 
-Before the restart, you can limit telnet and bulletin forwarding to this computer by changing **Telnet address** to `127.0.0.1:8010` and **Forwarding address** to `127.0.0.1:8011`, or clear both boxes to turn them off. By default both open on every network interface, and neither asks for a password. See [ports.md](ports.md) before leaving them open.
+Open **Settings**. Type the callsign on your license in **Callsign**, such as `N0CALL`. Crossbeam saves the callsign in uppercase. `N0CALL` is only a placeholder. Settings first shows **Callsign**, **Station name**, and **Modem address**; the other settings are under **Advanced**. Leave the other settings as they are and press **Save settings**. The page says **Settings saved.**
 
-Restart the service:
+Before the restart, you can limit telnet and bulletin forwarding to this computer by opening **Advanced** on Settings and changing **Telnet address** to `127.0.0.1:8010` and **Forwarding address** to `127.0.0.1:8011`, or clear both boxes to turn them off. If you changed either one, press **Save settings** again. Settings under **Advanced** keep their values when you save, even if that section is closed. By default both open on every network interface, and neither asks for a password. See [ports.md](ports.md) before leaving them open.
+
+If a saved change needs a restart, the panel shows **Restart needed.**, names the settings, and says how to restart. The notice stays until Crossbeam restarts. Restart the service:
 
 ```bash
 sudo systemctl restart crossbeam
@@ -98,7 +100,7 @@ BYE
 
 `LIST` shows your bulletins, `READ 1` reads the bulletin numbered 1 (use the number `LIST` shows), and `BYE` ends the session. If you have no telnet client and do not want one, Prompt is enough to check the board.
 
-You can stop here if you do not have a radio. The board stays saved on this computer.
+You can stop here if you do not have a radio. The board stays saved on this computer. To test packet connections between two stations without a radio, a developer can run the separate test in [bench-test.md](bench-test.md).
 
 ## 7. Set up the radio
 
@@ -106,7 +108,7 @@ Turn on your radio and set it to your local packet frequency in FM. Use a freque
 
 In the panel, open **Radio** and press **Detect**. If more than one kind of hardware is connected, choose the one to use. Read each proposed step and press **Confirm** when it is right. The wizard asks you to choose a password for Graywolf, which is separate from the Crossbeam password. For a sound connection, it sets up Graywolf for 1200 baud packet.
 
-When you finish, reload **Settings**. If the page still says nothing is listening on the modem address, see [troubleshooting.md](troubleshooting.md#graywolf-connection). The menu drops **Radio** once a TCP modem answers. Details are in [radio.md](radio.md).
+When you finish, reload **Settings**. If the page still says nothing is listening on the modem address, see [troubleshooting.md](troubleshooting.md#graywolf-connection). The menu drops **Radio** once a TCP modem answers. To open the wizard again, add `/radio` to the panel address, for example `https://127.0.0.1:8443/radio`. If you choose a different sound device after Crossbeam restarts, the wizard points the Graywolf sound devices it already added at the new one, and PTT follows, instead of adding a second copy. Details are in [radio.md](radio.md).
 
 ## 8. Make the first radio connection
 

@@ -184,6 +184,7 @@ func Start(ctx context.Context, st *store.Store, cfg Config) (*Running, error) {
 		dial:        cfg.DialModem,
 		models:      cfg.Models,
 	}
+	app.recordInitial(current)
 	httpsSrv := newServer(app.handler(false))
 	plainSrv := newServer(app.handler(true))
 	running := &Running{

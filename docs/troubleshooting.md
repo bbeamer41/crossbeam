@@ -20,7 +20,7 @@ sudo ss -lntup
 ```
 
 3. On the Crossbeam computer, open `https://127.0.0.1:8443`. From another computer, run `hostname -I` on the Crossbeam computer and open `https://` with one of those addresses and `:8443`.
-4. If the panel works on the Crossbeam computer but not from another computer, check the firewall as described in [ports.md](ports.md). Also check **Panel address** under Settings: if it is set to `127.0.0.1:8443`, only this computer can open it. If it names one network address, use that address.
+4. If the panel works on the Crossbeam computer but not from another computer, check the firewall as described in [ports.md](ports.md). Also check **Panel address** under **Advanced** on the Settings page: if it is set to `127.0.0.1:8443`, only this computer can open it. If it names one network address, use that address.
 
 | What you see | What to do |
 | --- | --- |
@@ -29,7 +29,7 @@ sudo ss -lntup
 | `host is not allowed` | You opened the panel by a computer name, such as `raspberrypi.local`, or through an address it does not accept. Use the numeric IP address and port printed by `crossbeam status --socket`. |
 | A certificate warning | This is expected with Crossbeam's self-signed certificate. Compare its SHA-256 fingerprint with the one from `crossbeam status --socket`. If the computer's address changed, restart Crossbeam and compare again. |
 | `admin.listen refuses public address` or `cannot resolve` in the log | The saved Panel address is not an address Crossbeam will use, or its name could not be looked up. Set `admin.listen` to a local IP address, or clear it to return to the default, and restart. |
-| `crossbeam: telnet ... That port stays closed and the panel stays open.` | Another program uses the telnet or FBB port. Change or clear that address under Settings, or stop the other program, then restart Crossbeam. |
+| `crossbeam: telnet ... That port stays closed and the panel stays open.` | Another program uses the telnet or FBB port. Change or clear **Telnet address** or **Forwarding address** under **Advanced** on the Settings page, or stop the other program, then restart Crossbeam. |
 
 To move the panel to port 8444:
 
@@ -82,7 +82,7 @@ The same serial ports are listed under **USB devices** on the Settings page. Use
 
 **Detect** on the Settings page and `crossbeam devices --detect` report `busy` for a port another program has open, and `no answer` when the device does not reply. Stop the other program, or check that the radio is on. If the page says `Detect just ran. Wait a few seconds and try again.`, wait and retry.
 
-If Settings reports `the radio did not open` or `radio unplugged`, check the USB port chosen under **Radio dial**. You can set the radio to Off under Radio dial and tune the radio by hand. If it says `rigctld is not installed`, install the dependency with `sudo apt install libhamlib-utils`.
+If Settings reports `the radio did not open` or `radio unplugged`, check the USB port chosen under **Radio dial**, which is under **Advanced** on the Settings page. You can set the radio to Off under Radio dial and tune the radio by hand. If it says `rigctld is not installed`, install the dependency with `sudo apt install libhamlib-utils`.
 
 ## Graywolf connection
 
@@ -99,10 +99,13 @@ sudo ss -lntup
 - **`Graywolf did not start.`** The wizard could not start the service. Start it yourself with `sudo systemctl start graywolf`, then confirm the wizard step again. If it still fails, read Graywolf's log.
 - **`Graywolf GET /api/auth/setup: ... Confirm this step again when Graywolf answers.`** The wizard could not reach Graywolf's web interface at `http://127.0.0.1:8080`. Check that Graywolf is running and listening on 8080.
 - **The password step fails with `Graywolf POST /api/auth/login returned ...`.** If Graywolf already has a password, enter that existing password. Crossbeam does not save the Graywolf password, so the wizard asks for it again after a restart.
+- **You need to use a different sound device.** Open `/radio` on the panel, for example `https://127.0.0.1:8443/radio`, press **Detect**, and choose the new sound device. The wizard reuses the Graywolf rows it named before and updates them. If Graywolf still has duplicate rows left by an older version of the wizard, those duplicates are not deleted automatically. See [radio.md](radio.md) and [graywolf.md](graywolf.md).
 - **Settings says `The modem address is saved. Nothing is listening there yet.`** Graywolf is stopped or has no KISS interface. Graywolf should listen on `127.0.0.1:8001`, and **Modem address** (`kiss.tnc`) in Crossbeam should be the same address. Crossbeam tries a modem connection again every 2 seconds without writing each failed attempt to its log.
 - **The modem is connected, but the other station does not answer.** Check that both radios are on the same packet frequency in FM. In Graywolf, use a 1200 baud AFSK channel, set PTT, and use a KISS TCP server in modem mode. Turn on `allow_connected_mode`; it is off by default, and Graywolf then drops connected frames. `txbackend: no backend registered for channel` means the KISS interface is in the wrong mode or has no channel behind it. See [graywolf.md](graywolf.md).
 
 The Connect page says `The radio is not on yet. Open the radio wizard.` when Crossbeam cannot use the radio, and `The station did not answer.` when the other station does not reply. Prompt in the panel still works without a radio.
+
+To check that Crossbeam can exchange packets through Dire Wolf without using a radio, see the developer bench test in [bench-test.md](bench-test.md). It uses two Dire Wolf modems and software audio, so it does not test the Graywolf wizard, a sound card, or radio transmission.
 
 ## Permissions
 
@@ -119,7 +122,7 @@ sudo usermod -aG crossbeam "$USER"
 
 ## Restart needed
 
-Saving settings stores them, but some changes start only after:
+Saving shows **Settings saved.** Some settings are marked as needing a restart. If a saved change is waiting, the panel shows **Restart needed.** and names the settings until Crossbeam restarts. Saving settings stores them, but some changes start only after:
 
 ```bash
 sudo systemctl restart crossbeam
